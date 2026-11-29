@@ -9,6 +9,9 @@ from .. import vertical
 from ..extract import TZ
 from .base import ALARM, GUENSTIG, KEINE, NEUTRAL, Ctx, Result, fmt
 
+STORM_SEASON = range(4, 10)  # April–September
+DRY_COVER = 0.05  # Regionsfläche mit Niederschlag unter 5 % = trocken (wie WG)
+
 
 def W2(ctx: Ctx) -> Result:
     r = Result("W2")
@@ -26,13 +29,18 @@ def W2(ctx: Ctx) -> Result:
             continue
         w = ctx.wind_at(f"{ctx.id}.voralpen", i, 3000)[0]
         flat = p[k] < qff and spread[k] < grad and not math.isnan(w) and w < wl
-        r.add(t, ALARM if flat else NEUTRAL, f"QFF {p[k]:.1f} hPa, Spannweite {spread[k]:.1f} hPa, Wind 3000 m {fmt(w, 'km/h', 0)}")
+        txt = f"QFF {p[k]:.1f} hPa, Spannweite {spread[k]:.1f} hPa, Wind 3000 m {fmt(w, 'km/h', 0)}"
+        if flat and t.astimezone(TZ).month not in STORM_SEASON:
+            flat = False
+            txt += " (ausserhalb der Wärmegewitter-Saison April–September)"
+        r.add(t, ALARM if flat else NEUTRAL, txt)
     r.line("Bodendruck (QFF) Region", "hPa", ctx.t_sfc, p)
     r.line("Druck-Spannweite über die Schweiz", "hPa", ctx.t_sfc, spread, axis="right")
     r.threshold("Tiefdruck unter", qff, "hPa")
     r.points.append(ctx.point_info(tal))
     r.note = ("Spannweite = grösster minus kleinster QFF von Genf, Kloten, Lugano, Zürich und der Region. "
-              "Zusätzlich schwacher Wind auf 3000 m ü. M. (flache Lage = schwache Strömung).")
+              "Zusätzlich schwacher Wind auf 3000 m ü. M. (flache Lage = schwache Strömung). "
+              "Zählt nur April–September (Wärmegewitter-Saison).")
     return r
 
 
@@ -182,6 +190,7 @@ def W8(ctx: Ctx) -> Result:
     tal = f"{ctx.id}.tal"
     p = ctx.pmsl_hpa(tal)
     lim = ctx.th("W8", "rise_hpa")
+    cov = ctx.b.area_cover[f"reg.{ctx.id}"]
     rise = []
     for i, t in enumerate(ctx.t_sfc):
         j = ctx.sfc_back(t, 24)
@@ -191,10 +200,17 @@ def W8(ctx: Ctx) -> Result:
             continue
         d = p[i] - p[j]
         rise.append(d)
-        r.add(t, ALARM if d >= lim else NEUTRAL, f"{d:+.1f} hPa in 24 h")
+        txt = f"{d:+.1f} hPa in 24 h"
+        hit = d >= lim
+        if hit and not (cov[i] < DRY_COVER):
+            hit = False
+            txt += f", aber Niederschlag in der Region ({cov[i]:.0%} der Fläche): Druckanstieg hinter Niederschlag, keine Subsidenz"
+        r.add(t, ALARM if hit else NEUTRAL, txt)
     r.line("Druckänderung 24 h", "hPa", ctx.t_sfc, rise)
     r.threshold("Subsidenz ab", lim, "hPa")
     r.points.append(ctx.point_info(tal))
+    r.note = ("Subsidenz = grossräumig absinkende, trockene Luft. Der Druckanstieg zählt nur ohne Niederschlag in der "
+              "Region; hinter einer Front mit Niederschlag steigt der Druck auch ohne Subsidenz (siehe Fronten).")
     return r
 
 
@@ -215,7 +231,7 @@ def WG(ctx: Ctx) -> Result:
         strengths.append(s)
         rhs.append(rh)
         k = ctx.sfc_near(t)
-        dry = k is not None and not math.isnan(cov[k]) and cov[k] < 0.05
+        dry = k is not None and not math.isnan(cov[k]) and cov[k] < DRY_COVER
         ok = dry and (s >= inv_k or (not math.isnan(rh) and rh < rh_lim))
         r.add(t, GUENSTIG if ok else NEUTRAL,
               f"Höheninversion {s:.1f} K, RF 3000 m {fmt(rh, '%', 0)}" + ("" if dry else ", Niederschlag"))

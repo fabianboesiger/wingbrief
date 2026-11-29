@@ -237,3 +237,94 @@ def test_f6_level_above_high_ground():
     b.hfl = np.maximum(b.hfl, 1765.0 + np.linspace(4000, 10, b.hfl.shape[0])[:, None])
     res = fronten.F6(_ctx(b, "engadin", kind="region"))
     assert res.entries[-1].status != KEINE
+
+
+# ------------------------------------- Voraussetzungen der Alarmzeichen
+def _uv_from(direction, kmh):
+    """u, v (m/s) für Wind aus `direction` Grad mit `kmh`."""
+    sp = kmh / 3.6
+    rad = np.deg2rad(direction)
+    return -sp * np.sin(rad), -sp * np.cos(rad)
+
+
+def test_o7_needs_foehn_flow():
+    """Engelbergertal 29.11.: Süden 3 °C kälter, aber NW-Wind und Δp nur 1 hPa -> kein Föhn."""
+    u, v = _uv_from(315, 9)
+    b = _bundle(pmsl_south=1011, pmsl_north=1010, t_north=2.0, t_south=-1.0, u=u, v=v)
+    res = foehn.O7(_ctx(b, "reusstal"))
+    assert {e.status for e in res.entries} == {NEUTRAL}
+    assert "keine Föhnströmung" in res.entries[0].value and "Luv 3.0 °C kühler" in res.entries[0].value
+    # Südwind über dem Kamm (seichter Föhn, Δp klein) -> Alarm
+    u, v = _uv_from(180, 15)
+    b = _bundle(pmsl_south=1011, pmsl_north=1010, t_north=2.0, t_south=-1.0, u=u, v=v)
+    assert {e.status for e in foehn.O7(_ctx(b, "reusstal")).entries} == {ALARM}
+
+
+def test_o2_downvalley_wind_without_foehn():
+    """Goms: 40 km/h aus Osten weht talauswärts, ist aber kein Föhn (Δp 0)."""
+    u, v = _uv_from(80, 40)
+    b = _bundle(pmsl_south=1010, pmsl_north=1010, u=u, v=v)
+    res = foehn.O2(_ctx(b, "goms"))
+    assert {e.status for e in res.entries} == {NEUTRAL}
+    assert "kein Föhn" in res.entries[0].value
+    # Reusstal: 40 km/h aus Süden talauswärts -> Föhnkanal, Alarm
+    u, v = _uv_from(175, 40)
+    b = _bundle(pmsl_south=1010, pmsl_north=1010, u=u, v=v)
+    assert {e.status for e in foehn.O2(_ctx(b, "reusstal")).entries} == {ALARM}
+
+
+def _inv_profile(base_m):
+    std = lambda z: 15 - 0.0065 * z
+    return lambda z: std(z) + (3.0 if z >= base_m + 200 else (3.0 * (z - base_m) / 200 if z >= base_m else 0.0))
+
+
+def test_r10_only_with_thermal_valley_wind():
+    from wingbrief.checks import regiowind
+    # Inversion bei 1500 m unter der Kretenhöhe; 15.11. 13 Uhr -> Winter, kein Alarm
+    b = _with_profile(_bundle(n_ml=1), [_inv_profile(1500)])
+    b.run = datetime(2026, 11, 15, 12, tzinfo=timezone.utc)
+    res = regiowind.R10(_ctx(b, "reusstal"))
+    assert res.entries[0].status == NEUTRAL and "kein thermischer Talwind" in res.entries[0].value
+    # gleiche Lage am 15.7. 13 Uhr -> Alarm; am Morgen (07 Uhr) nicht
+    b.run = datetime(2026, 7, 15, 11, tzinfo=timezone.utc)
+    assert regiowind.R10(_ctx(b, "reusstal")).entries[0].status == ALARM
+    b.run = datetime(2026, 7, 15, 5, tzinfo=timezone.utc)
+    assert regiowind.R10(_ctx(b, "reusstal")).entries[0].status == NEUTRAL
+
+
+def test_thermal_window():
+    from wingbrief.checks import regiowind
+    assert regiowind._thermal(datetime(2026, 7, 15, 12, tzinfo=timezone.utc))[0]
+    assert not regiowind._thermal(datetime(2026, 7, 15, 20, tzinfo=timezone.utc))[0]  # 22 Uhr
+    assert not regiowind._thermal(datetime(2026, 11, 29, 12, tzinfo=timezone.utc))[0]
+
+
+def _flat_low(b, run):
+    b.run = run
+    b.sfc["PMSL"][:] = 101000.0
+    return b
+
+
+def test_w2_only_in_storm_season():
+    from wingbrief.checks import gewitter
+    b = _flat_low(_bundle(n_ml=1), datetime(2026, 11, 15, 12, tzinfo=timezone.utc))
+    res = gewitter.W2(_ctx(b, "zentralschweiz", kind="region"))
+    assert res.entries[0].status == NEUTRAL and "Saison" in res.entries[0].value
+    b = _flat_low(_bundle(n_ml=1), datetime(2026, 7, 15, 12, tzinfo=timezone.utc))
+    assert gewitter.W2(_ctx(b, "zentralschweiz", kind="region")).entries[0].status == ALARM
+
+
+def test_w8_pressure_rise_only_without_precipitation():
+    from wingbrief.checks import gewitter
+    b = _bundle(n_ml=1)
+    b.steps["sfc"] = list(range(0, 25))
+    pm = np.full((25, b.hsurf.size), 101000.0, np.float32)
+    pm[-1] = 101500.0  # +5 hPa in 24 h
+    b.sfc["PMSL"] = pm
+    cov = np.zeros(25)
+    b.area_cover["reg.zentralschweiz"] = cov
+    ctx = _ctx(b, "zentralschweiz", kind="region")
+    assert gewitter.W8(ctx).entries[-1].status == ALARM
+    cov[-1] = 0.6  # Niederschlag über 60 % der Region: Druckanstieg hinter der Front
+    res = gewitter.W8(ctx)
+    assert res.entries[-1].status == NEUTRAL and "keine Subsidenz" in res.entries[-1].value

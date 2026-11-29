@@ -33,6 +33,9 @@ GitHub Actions (stündlich, neuer Lauf alle 6 h)
   günstigen Zeichen erfüllt sind; sonst *Achtung*. Tag 3–5: Ensemble (21 Members), Alarm ab 30 %, ok erst ab 80 %,
   sonst *unsicher*. Näherungen heben höchstens auf *Achtung*, Rahmenbedingungen (Jahreszeit, Gelände) lösen allein
   nichts aus.
+- **Voraussetzungen**: Ein Alarmzeichen zählt nur, wenn das Phänomen überhaupt vorliegen kann: Föhn-Zeichen (O2, O7)
+  nur bei Föhnströmung, Regiowind-Zeichen (R6, R9, R10) nur bei möglichem thermischem Talwind, flache Tiefdrucklage
+  (W2) nur in der Wärmegewitter-Saison, Subsidenz (W8) nur ohne Niederschlag. Sonst «neutral» mit Begründung.
 - **Verkettung**: Anzahl Phänomene mit Alarmzeichen.
 - **Anreise und Vor Ort**: als statische Checkliste aus dem Plakat (Seite «Anreise & Vor Ort»); diese Phasen brauchen Messungen und Beobachtungen.
 - **Seite** (`site/`): Start mit Tages-Tabs, Ampelkarte und Legende. Eigene Seiten mit eigener Adresse:
@@ -51,24 +54,24 @@ GitHub Actions (stündlich, neuer Lauf alle 6 h)
 | F6 | Fronten | Kalte Luft zieht heran | ICON T 1500 m | eigener Vorschlag |
 | FG | Fronten | günstig: Hochdrucklage, stabil, wenig Wind | ICON, Ensemble | SHV (< 15 km/h) |
 | W1 | Gewitter | Textprognose | selbst prüfen | – |
-| W2 | Gewitter | flache Tiefdrucklage | ICON Druck, Wind | eigener Vorschlag |
+| W2 | Gewitter | flache Tiefdrucklage (April–Sept.) | ICON Druck, Wind | eigener Vorschlag |
 | W3 | Gewitter | fleckiges Niederschlagsmuster | ICON TOT_PREC | eigener Vorschlag |
 | W4 | Gewitter | «sehr gute Thermik» | Näherung CAPE | eigener Vorschlag |
 | W5 | Gewitter | Theta-E 850 hPa > 60 °C | ICON T, QV, P | SHV |
 | W6 | Gewitter | Labilität ≥ 0.8 °C/100 m, absinkende Inversion | ICON T-Profil | SHV / eigener Vorschlag |
 | W7 | Gewitter | Prévitemps | selbst prüfen | – |
-| W8 | Gewitter | starke Subsidenz | ICON Druck | eigener Vorschlag |
+| W8 | Gewitter | starke Subsidenz (ohne Niederschlag) | ICON Druck, Niederschlag | eigener Vorschlag |
 | WG | Gewitter | günstig: trocken, Inversion, trockene Luft | ICON | eigener Vorschlag |
 | R1 | Regiowind | Textprognose | selbst prüfen | – |
 | R2 | Regiowind | April–Oktober, nachmittags | Kalender (Rahmenbedingung) | SHV |
 | R3 | Regiowind | Topographie | Talmerkmale (Rahmenbedingung) | – |
 | R4 | Regiowind | Karte Alpines Pumpen | Talmerkmale (Rahmenbedingung) | SHV-Karte |
 | R5 | Regiowind | Oberflächen schneefrei, trocken | ICON SNOWC, Niederschlag | eigener Vorschlag |
-| R6 | Regiowind | Talwind am Vortag stark | Lokalprognose + Klimatologie | eigener Vorschlag |
+| R6 | Regiowind | Talwind am Vortag stark (April–Okt.) | Lokalprognose + Klimatologie | eigener Vorschlag |
 | R7 | Regiowind | Wind 800 m ü. G. verstärkt Talwind | ICON | eigener Vorschlag |
 | R8 | Regiowind | weniger Erwärmung als erwartet | Lokalprognose + Klimatologie | eigener Vorschlag |
-| R9 | Regiowind | verstärkte Talwinde (10 m) | Lokalprognose + Klimatologie | eigener Vorschlag |
-| R10 | Regiowind | Inversion unter Kretenhöhe | ICON T-Profil | eigener Vorschlag |
+| R9 | Regiowind | verstärkte Talwinde (10 m; April–Okt., tagsüber) | Lokalprognose + Klimatologie | eigener Vorschlag |
+| R10 | Regiowind | Inversion unter Kretenhöhe (April–Okt., Mittag/Nachmittag) | ICON T-Profil | eigener Vorschlag |
 | RG | Regiowind | günstig: Nov.–März, Schnee, nasse Böden | Kalender, ICON | SHV / eigener Vorschlag |
 | U1 | Wind | Textprognose | selbst prüfen | – |
 | U2 | Wind | Wind 4000/3000/2000/1500 m ü. G. zu stark | ICON | eigener Vorschlag |
@@ -77,12 +80,12 @@ GitHub Actions (stündlich, neuer Lauf alle 6 h)
 | U5 | Wind | West-Ost-Druck > 2 hPa, zunehmend | ICON Druck, Ensemble | SHV |
 | UG | Wind | günstig: Hochdrucklage, < 15 km/h | ICON | SHV |
 | O1 | Föhn | Textprognose | selbst prüfen | – |
-| O2 | Föhn | Wind 2000 m ü. M., 800 m ü. G.: Föhnkanäle | ICON | eigener Vorschlag |
+| O2 | Föhn | Wind 2000 m ü. M., 800 m ü. G.: Föhnkanäle (Wind von der Luvseite) | ICON | eigener Vorschlag |
 | O3 | Föhn | Höhenwind rechtwinklig zum Alpenkamm | ICON | eigener Vorschlag |
 | O4 | Föhn | Druckdifferenz N-S ausgeprägt/zunehmend | ICON Druck, Ensemble | DHV (3/4 hPa) |
 | O5 | Föhn | Labilisierung Frühling/Sommer | Kalender, ICON (Rahmenbedingung) | eigener Vorschlag |
 | O6 | Föhn | Tal beginnt an einem Pass am Alpenhauptkamm | Talmerkmal (Rahmenbedingung) | SHV |
-| O7 | Föhn | Luv auf Passhöhe 1–2 °C kühler | ICON T beidseits des Passes | SHV |
+| O7 | Föhn | Luv auf Passhöhe 1–2 °C kühler (nur bei Föhnströmung) | ICON T, Wind, Druck | SHV / eigener Vorschlag |
 | OG | Föhn | günstig: luvseitig, keine T-Differenz | ICON | eigener Vorschlag |
 
 Wortlaut, Regeln und Schwellen stehen in [`config/checks.yaml`](config/checks.yaml).
