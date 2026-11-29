@@ -191,3 +191,49 @@ def test_strong_wind_alarm():
     b = _bundle(u=10.0, v=0.0)  # 36 km/h aus Westen
     ctx = _ctx(b, "jura", kind="region")
     assert {e.status for e in wind.U2(ctx).entries} == {ALARM}
+
+
+# ------------------------------------------------- Höhenbezug der Checks
+def _with_profile(b, temps_by_step):
+    """Temperaturprofil (Funktion z -> °C) je ML-Schritt für alle Punkte setzen."""
+    for i, f in enumerate(temps_by_step):
+        b.ml["T"][i] = np.vectorize(f)(b.hfl) + 273.15
+    return b
+
+
+def test_u2_ignores_wind_above_flight_ceiling():
+    """Jura: Flughöhen-Grenze 2400 m. Starker Wind nur weit oben zählt nicht."""
+    b = _bundle(n_ml=1)
+    z = b.hfl
+    b.ml["U"][:] = np.where(z > 3500, 20.0, 1.0)  # 72 km/h über 3500 m, sonst 3.6 km/h
+    ctx = _ctx(b, "jura", kind="region")
+    assert {e.status for e in wind.U2(ctx).entries} == {NEUTRAL}
+    # in einer hohen Region (Berner Oberland, Grenze 4500 m) zählt derselbe Wind
+    assert {e.status for e in wind.U2(_ctx(b, "bo_ost", kind="region")).entries} == {ALARM}
+
+
+def test_w6_ignores_cold_pool_but_flags_sinking_inversion():
+    from wingbrief.checks import gewitter
+    std = lambda z: 15 - 0.0065 * z
+    def inv(base):
+        return lambda z: std(z) + (3.0 if z >= base + 200 else (3.0 * (z - base) / 200 if z >= base else 0.0))
+    # Kaltluftsee: Inversion knapp über Grund (250 m) bei 700 m, sinkt auf 400 m -> zählt nicht
+    b = _with_profile(_bundle(n_ml=25), [inv(700)] + [std] * 23 + [inv(400)])
+    b.steps["ml"] = list(range(0, 25))
+    st = {e.status for e in gewitter.W6(_ctx(b, "zentralschweiz", kind="region")).entries}
+    assert ALARM not in st
+    # Höheninversion auf Flughöhe sinkt von 2600 auf 2200 m in 24 h -> Alarm
+    b = _with_profile(_bundle(n_ml=25), [inv(2600)] + [std] * 23 + [inv(2200)])
+    b.steps["ml"] = list(range(0, 25))
+    res = gewitter.W6(_ctx(b, "zentralschweiz", kind="region"))
+    assert res.entries[-1].status == ALARM and "sinkt" in res.entries[-1].value
+
+
+def test_f6_level_above_high_ground():
+    from wingbrief.checks import fronten
+    b = _bundle(n_ml=25)
+    b.steps["ml"] = list(range(0, 25))
+    b.hsurf[:] = 1765.0  # Engadin: Talpunkt über 1500 m
+    b.hfl = np.maximum(b.hfl, 1765.0 + np.linspace(4000, 10, b.hfl.shape[0])[:, None])
+    res = fronten.F6(_ctx(b, "engadin", kind="region"))
+    assert res.entries[-1].status != KEINE

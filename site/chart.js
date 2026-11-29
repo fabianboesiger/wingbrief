@@ -69,7 +69,7 @@ function chart(g, colorKeys, opts) {
   const h = document.createElement("h4");
   h.textContent = `${title}${g.unit && !g.ens ? ` (${g.unit})` : ""}`;
   wrap.appendChild(h);
-  const color = (s) => s.role === "klima" ? "var(--text-muted)" : `var(--series-${(colorKeys.indexOf(s.colorKey || s.label) % 8) + 1})`;
+  const color = (s) => s.role === "klima" ? "var(--ink-3)" : `var(--series-${(colorKeys.indexOf(s.colorKey || s.label) % 8) + 1})`;
   if (g.series.length > 1) {
     const lg = document.createElement("div");
     lg.className = "lg";
@@ -166,7 +166,7 @@ function chart(g, colorKeys, opts) {
     }
     const path = el("path", { d, class: `series${s.role === "klima" ? " klima" : ""}`, stroke: c }, svg);
     if (s.dashed) path.setAttribute("stroke-dasharray", "5 3");
-    if (p.length < 40) for (const [t, v] of p) el("circle", { cx: X(t), cy: Y(v), r: 2.5, fill: c }, svg);
+    if (p.length < 40 && s.role !== "klima") for (const [t, v] of p) el("circle", { cx: X(t), cy: Y(v), r: 2.5, fill: c }, svg);
   });
   // Fadenkreuz
   const hair = el("line", { class: "hair", y1: M.t, y2: H - M.b, visibility: "hidden" }, svg);

@@ -84,62 +84,96 @@ def _theta_e_850(ctx: Ctx, point: str, i: int) -> float:
 
 def W5(ctx: Ctx) -> Result:
     r = Result("W5")
-    pts = [f"{ctx.id}.tal", f"{ctx.id}.voralpen"]
+    pts = ctx.region_points()
     lim = ctx.th("W5", "theta_e_c")
     vals = []
     for i, t in enumerate(ctx.t_ml):
-        v = np.nanmax([_theta_e_850(ctx, p, i) for p in pts]) if any(
-            not math.isnan(_theta_e_850(ctx, p, i)) for p in pts) else float("nan")
+        cand = [v for v in (_theta_e_850(ctx, p, i) for p in pts) if not math.isnan(v)]
+        v = max(cand) if cand else float("nan")
         vals.append(v)
-        r.add(t, KEINE if math.isnan(v) else (ALARM if v > lim else NEUTRAL), fmt(v, "°C"))
+        if math.isnan(v):
+            r.add(t, KEINE, "850 hPa liegt hier überall unter dem Gelände")
+            continue
+        r.add(t, ALARM if v > lim else NEUTRAL, fmt(v, "°C"))
     r.line("Theta-E 850 hPa", "°C", ctx.t_ml, vals)
     r.threshold("SHV-Schwelle", lim, "°C")
     r.points.extend(ctx.point_info(p) for p in pts)
-    r.note = "850 hPa liegt im Gebirge teils unter Grund; dann zählt nur der andere Punkt."
+    r.note = "850 hPa (ca. 1500 m ü. M.) wird an allen Regionspunkten gerechnet, wo die Fläche über dem Gelände liegt; der höchste Wert zählt."
     return r
 
 
-def _lowest_inversion(p: dict, min_k: float = 0.5) -> dict | None:
-    inv = vertical.inversions(p["z"], p["T"], p["zs"] + 100, top=5000, min_strength=min_k)
-    return inv[0] if inv else None
+def flight_band(ctx: Ctx, zs: float) -> tuple[float, float]:
+    """Flughöhen-Band für Inversionen: Talpunkt + 500 m (mind. Gelände + 300 m) bis Flughöhen-Grenze."""
+    return max(ctx.ground_m() + 500.0, zs + 300.0), ctx.flight_top_m()
+
+
+def band_inversions(ctx: Ctx, p: dict, min_k: float = 1.0) -> list[dict]:
+    lo, hi = flight_band(ctx, p["zs"])
+    return [x for x in vertical.inversions(p["z"], p["T"], lo, top=hi + 500, min_strength=min_k) if lo <= x["base"] <= hi]
+
+
+SINK_SAME_LAYER_M = 600
 
 
 def W6(ctx: Ctx) -> Result:
     r = Result("W6")
-    pt = f"{ctx.id}.voralpen"
+    pts = ctx.region_points()
+    labels = {p: p.split(".")[1] for p in pts}
+    names = {"tal": "Tal", "voralpen": "Voralpen", "kamm": "Kamm"}
     lim, sink = ctx.th("W6", "lapse"), ctx.th("W6", "sink_m")
+    top = ctx.flight_top_m()
     rates, bases = [], []
+    inv_hist: dict[str, list] = {p: [] for p in pts}
     for i, t in enumerate(ctx.t_ml):
-        p = ctx.profile(pt, i)
-        lo = max(1500.0, p["zs"] + 300.0)
-        rate, zb = vertical.max_lapse(p["z"], p["T"], lo, 3000.0)
-        stable_above = False
-        if not math.isnan(rate):
-            above = vertical.lapse_rate(p["z"], p["T"], zb + 500, zb + 1500)
-            inv = [x for x in vertical.inversions(p["z"], p["T"], zb + 500, top=zb + 2000)]
-            stable_above = (not math.isnan(above) and above < 0.3) or bool(inv)
-        invl = _lowest_inversion(p)
-        base = invl["base"] if invl else float("nan")
-        rates.append(rate)
-        bases.append(base)
         j = ctx.ml_back(t, 24)
-        sinking = False
-        if j is not None and j < len(bases) and not math.isnan(base) and not math.isnan(bases[j]):
-            sinking = bases[j] - base >= sink
-        if math.isnan(rate) and math.isnan(base):
+        best = None  # (Rang, Text, Rate, Basis)
+        best_rate, best_base = float("nan"), float("nan")
+        for pt in pts:
+            p = ctx.profile(pt, i)
+            lo = max(1500.0, p["zs"] + 300.0)
+            rate, zb = vertical.max_lapse(p["z"], p["T"], lo, min(3000.0, top))
+            stable_above = False
+            if not math.isnan(rate):
+                above = vertical.lapse_rate(p["z"], p["T"], zb + 500, zb + 1500)
+                inv_above = vertical.inversions(p["z"], p["T"], zb + 500, top=zb + 2000)
+                stable_above = (not math.isnan(above) and above < 0.3) or bool(inv_above)
+            invs = band_inversions(ctx, p)
+            inv_hist[pt].append(invs)
+            sinking = None
+            if j is not None:
+                for b in invs:
+                    for a in inv_hist[pt][j]:
+                        drop = a["base"] - b["base"]
+                        if sink <= drop <= SINK_SAME_LAYER_M + sink:
+                            sinking = (a["base"], b["base"])
+            labile = not math.isnan(rate) and rate >= lim and stable_above
+            head = f"{names[labels[pt]]} (Gelände {p['zs']:.0f} m)"
+            if sinking:
+                txt = f"{head}: Inversion sinkt von {sinking[0]:.0f} auf {sinking[1]:.0f} m"
+            elif labile:
+                txt = f"{head}: {rate:.2f} °C/100 m ab {zb:.0f} m unter stabiler Schicht"
+            else:
+                txt = f"{head}: {fmt(rate, '°C/100 m', 2)}" + (f"; Inversion ab {invs[0]['base']:.0f} m" if invs else "")
+            rank = 2 if (sinking or labile) else (0 if math.isnan(rate) and not invs else 1)
+            if best is None or rank > best[0] or (rank == best[0] and not math.isnan(rate) and (math.isnan(best[2]) or rate > best[2])):
+                best = (rank, txt, rate, invs[0]["base"] if invs else float("nan"))
+            if not math.isnan(rate):
+                best_rate = rate if math.isnan(best_rate) else max(best_rate, rate)
+            if invs:
+                best_base = invs[0]["base"] if math.isnan(best_base) else min(best_base, invs[0]["base"])
+        rates.append(best_rate)
+        bases.append(best_base)
+        if best is None or best[0] == 0:
             r.add(t, KEINE)
             continue
-        labile = not math.isnan(rate) and rate >= lim and stable_above
-        val = f"{fmt(rate, '°C/100 m', 2)} ab {fmt(zb, 'm', 0)}"
-        if not math.isnan(base):
-            val += f"; Inversion ab {base:.0f} m"
-        if sinking:
-            val += " (sinkt)"
-        r.add(t, ALARM if labile or sinking else NEUTRAL, val)
+        r.add(t, ALARM if best[0] == 2 else NEUTRAL, best[1])
     r.line("Grösste Temperaturabnahme 1500–3000 m", "°C/100 m", ctx.t_ml, rates)
-    r.line("Basis der untersten Inversion", "m ü. M.", ctx.t_ml, bases, axis="right")
+    r.line("Basis der untersten Inversion auf Flughöhe", "m ü. M.", ctx.t_ml, bases, axis="right")
     r.threshold("SHV: zu hohe Labilität ab", lim, "°C/100 m")
-    r.points.append(ctx.point_info(pt))
+    r.points.extend(ctx.point_info(p) for p in pts)
+    r.note = (f"Inversionen zählen nur auf Flughöhe: ab {ctx.ground_m() + 500:.0f} m ü. M. (Talpunkt + 500 m) bis "
+              f"{top:.0f} m ü. M. Kaltluftseen im Tal oder Mittelland zählen nicht. «Sinkt» = dieselbe Schicht liegt "
+              f"24 h später {sink:.0f}–{SINK_SAME_LAYER_M + sink:.0f} m tiefer.")
     return r
 
 
@@ -172,7 +206,7 @@ def WG(ctx: Ctx) -> Result:
     strengths, rhs = [], []
     for i, t in enumerate(ctx.t_ml):
         p = ctx.profile(pt, i)
-        inv = vertical.inversions(p["z"], p["T"], p["zs"], top=4000, min_strength=0.5)
+        inv = band_inversions(ctx, p, min_k=0.5)
         s = max((x["strength"] for x in inv), default=0.0)
         tt = vertical.at_height(p["z"], p["T"], 3000)
         qq = vertical.at_height(p["z"], p["QV"], 3000)
@@ -184,11 +218,12 @@ def WG(ctx: Ctx) -> Result:
         dry = k is not None and not math.isnan(cov[k]) and cov[k] < 0.05
         ok = dry and (s >= inv_k or (not math.isnan(rh) and rh < rh_lim))
         r.add(t, GUENSTIG if ok else NEUTRAL,
-              f"Inversion {s:.1f} K, RF 3000 m {fmt(rh, '%', 0)}" + ("" if dry else ", Niederschlag"))
-    r.line("Stärkste Inversion bis 4000 m", "K", ctx.t_ml, strengths)
+              f"Höheninversion {s:.1f} K, RF 3000 m {fmt(rh, '%', 0)}" + ("" if dry else ", Niederschlag"))
+    r.line("Stärkste Inversion auf Flughöhe", "K", ctx.t_ml, strengths)
     r.line("Relative Feuchte 3000 m ü. M.", "%", ctx.t_ml, rhs, axis="right")
     r.threshold("starke Inversion ab", inv_k, "K")
     r.points.append(ctx.point_info(pt))
+    r.note = "Höheninversion = Inversion auf Flughöhe (Talpunkt + 500 m bis Flughöhen-Grenze der Region), nicht ein Kaltluftsee im Tal."
     return r
 
 

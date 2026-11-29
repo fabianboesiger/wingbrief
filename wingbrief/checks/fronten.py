@@ -101,7 +101,9 @@ def F6(ctx: Ctx) -> Result:
     r = Result("F6")
     pt = f"{ctx.id}.tal"
     lim = ctx.th("F6", "drop_k")
-    temps = [ctx.t_at(pt, i, 1500) for i in range(len(ctx.t_ml))]
+    zs = float(ctx.b.hsurf[ctx.b.col(pt)])
+    level = max(1500.0, round(zs + 300.0, -2))
+    temps = [ctx.t_at(pt, i, level) for i in range(len(ctx.t_ml))]
     for i, t in enumerate(ctx.t_ml):
         j = ctx.ml_back(t, 24)
         if j is None or math.isnan(temps[i]) or math.isnan(temps[j]):
@@ -109,9 +111,10 @@ def F6(ctx: Ctx) -> Result:
             continue
         d = temps[i] - temps[j]
         r.add(t, ALARM if d <= -lim else NEUTRAL, f"{d:+.1f} K in 24 h ({temps[i]:.1f} °C)")
-    r.line("Temperatur 1500 m ü. M.", "°C", ctx.t_ml, temps)
+    r.line(f"Temperatur {level:.0f} m ü. M.", "°C", ctx.t_ml, temps)
     r.points.append(ctx.point_info(pt))
-    r.note = "Vergleich mit dem Wert 24 h früher im selben Lauf (ab Tag 2)."
+    r.note = (f"Temperatur auf {level:.0f} m ü. M. (1500 m, mindestens 300 m über dem Gelände des Talpunkts). "
+              "Vergleich mit dem Wert 24 h früher im selben Lauf (ab Tag 2).")
     return r
 
 

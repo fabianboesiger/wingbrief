@@ -110,7 +110,7 @@ checks:
     kind: alarm
     data: A
     shv: "Temperaturprognose → Kalte Luft bewegt sich auf mich zu"
-    rule: "Temperatur auf 1500 m ü. M. (Talpunkt der Region) mindestens 4 K tiefer als 24 h vorher."
+    rule: "Temperatur auf 1500 m ü. M. (bei hochgelegenen Talpunkten mindestens 300 m über Gelände) am Talpunkt der Region mindestens 4 K tiefer als 24 h vorher."
     thresholds:
       drop_k: {value: 4, source: eigener Vorschlag}
   FG:
@@ -171,7 +171,7 @@ checks:
     kind: alarm
     data: A
     shv: "850 hPa pseudopotentielle Temperatur in Modellkarten → Luftmasse mit hoher Energie (Temperatur und Feuchtigkeit): > 60 °C"
-    rule: "Pseudopotentielle Temperatur (Bolton) auf 850 hPa am Tal- oder Voralpenpunkt > 60 °C."
+    rule: "Pseudopotentielle Temperatur (Bolton) auf 850 hPa > 60 °C, an allen Regionspunkten, wo 850 hPa über dem Gelände liegt."
     thresholds:
       theta_e_c: {value: 60, source: SHV}
   W6:
@@ -180,7 +180,7 @@ checks:
     kind: alarm
     data: A
     shv: "Thermikprognosen → Labile Luft stösst auf Flughöhe an eine stabile Schichtung; zu hohe Labilität in Flughöhe (≥ 0.8 °C/100 m); absinkende Höheninversion"
-    rule: "Temperaturabnahme ≥ 0.8 °C/100 m in einer 500 m-Schicht zwischen 1500 und 3000 m ü. M. (mind. 300 m über Grund) mit stabiler Schicht darüber; oder Inversionsbasis sinkt um ≥ 300 m in 24 h."
+    rule: "An allen Regionspunkten: Temperaturabnahme ≥ 0.8 °C/100 m in einer 500 m-Schicht zwischen 1500 und 3000 m ü. M. (mind. 300 m über Grund) mit stabiler Schicht darüber; oder eine Inversion auf Flughöhe (Talpunkt + 500 m bis Flughöhen-Grenze der Region) sinkt in 24 h um ≥ 300 m. Kaltluftseen im Tal zählen nicht."
     thresholds:
       lapse: {value: 0.8, source: SHV}
       sink_m: {value: 300, source: eigener Vorschlag}
@@ -207,7 +207,7 @@ checks:
     kind: guenstig
     data: A
     shv: "Allgemein günstig: trockenes, sonniges Wetter; starke Höheninversionen; sehr trockene Luft am Boden und in mittleren Höhen"
-    rule: "Kein Niederschlag in der Region und (Inversion ≥ 2 K oder relative Feuchte auf 3000 m ü. M. < 40 %)."
+    rule: "Kein Niederschlag in der Region und (Inversion ≥ 2 K auf Flughöhe oder relative Feuchte auf 3000 m ü. M. < 40 %)."
     thresholds:
       inversion_k: {value: 2, source: eigener Vorschlag}
       rh: {value: 40, source: eigener Vorschlag}
@@ -327,7 +327,7 @@ checks:
     kind: alarm
     data: A
     shv: "Windprognosen auf 4000, 3000, 2000, 1500 m über Grund → zu stark"
-    rule: "Stärkster Mittelwind der vier Höhen über Grund an den Regionspunkten: Achtung ab 20 km/h, Alarm ab 30 km/h. Kanalisierendes Gelände (U4) hebt Achtung auf Alarm."
+    rule: "Mittelwind auf 1500, 2000, 3000 und 4000 m über Grund (Grund = Talpunkt der Region), soweit die Höhe unter der Flughöhen-Grenze der Region liegt (höchstes Gelände im Umkreis + 1000 m, max. 4500 m ü. M.); stärkster Wert der Regionspunkte. Achtung ab 20 km/h, Alarm ab 30 km/h. Kanalisierendes Gelände (U4) hebt Achtung auf Alarm."
     thresholds:
       warn_kmh: {value: 20, source: eigener Vorschlag}
       alarm_kmh: {value: 30, source: eigener Vorschlag}
@@ -364,7 +364,7 @@ checks:
     kind: guenstig
     data: A
     shv: "Allgemein günstig: Hochdrucklage, allgemein schwachwindig (< 15 km/h)"
-    rule: "Bodendruck ≥ 1020 hPa und Wind in allen geprüften Höhen und am Boden < 15 km/h."
+    rule: "Bodendruck ≥ 1020 hPa und Wind am Boden sowie auf den SHV-Höhen bis zur Flughöhen-Grenze der Region < 15 km/h."
     thresholds:
       qff_hpa: {value: 1020, source: eigener Vorschlag}
       wind_kmh: {value: 15, source: SHV}
