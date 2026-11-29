@@ -33,16 +33,18 @@ def _luv_side(ctx: Ctx, d: float, fd: str, width: float) -> bool:
 
 
 def _foehn_flow(ctx: Ctx, i: int, fd: str, dps: dict, dp_min: float) -> tuple[bool, str]:
-    """Föhnströmung über dem Pass: Wind auf 3000 m von der Luvseite (Kammnormale ±45°) ab flow_kmh,
-    oder Druckdifferenz Luv−Lee ab dp_min. Zweiter Wert: Begründung."""
+    """Föhnströmung über dem Pass: Wind knapp über Passhöhe (+300 m) von der Luvseite (Kammnormale ±45°) ab
+    flow_kmh, oder Druckdifferenz Luv−Lee ab dp_min. Bei seichtem Föhn kann der Höhenwind schwach sein und jede
+    Richtung haben (SHV); deshalb Wind knapp über dem Pass, nicht auf 3000 m. Zweiter Wert: Begründung."""
     pid, _ = _pass(ctx)
     lim = ctx.th("O7", "flow_kmh")
-    sp, d = ctx.wind_at(f"pass.{pid}.crest", i, 3000)
+    h = pass_height(ctx) + 300
+    sp, d = ctx.wind_at(f"pass.{pid}.crest", i, h)
     k = ctx.sfc_near(ctx.t_ml[i])
     dp = dps[fd][k] if k is not None else float("nan")
     wind_ok = not math.isnan(sp) and sp >= lim and _luv_side(ctx, d, fd, 45)
     dp_ok = not math.isnan(dp) and dp >= dp_min
-    wtxt = f"3000 m: {sp:.0f} km/h aus {d:.0f}°" if not math.isnan(sp) else "3000 m: kein Wert"
+    wtxt = f"{h:.0f} m: {sp:.0f} km/h aus {d:.0f}°" if not math.isnan(sp) else f"{h:.0f} m: kein Wert"
     dtxt = "Δp kein Wert" if math.isnan(dp) else f"Δp Luv−Lee {dp:+.1f} hPa"
     return wind_ok or dp_ok, f"{wtxt}, {dtxt}"
 
@@ -236,7 +238,7 @@ def _pass_temps(ctx: Ctx, i: int) -> tuple[float, float]:
 def O7(ctx: Ctx) -> Result:
     r = Result("O7")
     warn, alarm = ctx.th("O7", "warn_k"), ctx.th("O7", "alarm_k")
-    dp_min = ctx.th("O4", "warn_hpa")
+    dp_min = ctx.th("O7", "flow_hpa")
     pid, ps = _pass(ctx)
     dirs = _directions(ctx)
     dps = {fd: _dp(ctx, fd) for fd in dirs}
@@ -269,9 +271,9 @@ def O7(ctx: Ctx) -> Result:
     r.line(f"{ps['name']} Süd, {h:.0f} m ü. M.", "°C", ctx.t_ml, ts_s)
     r.points.extend(ctx.point_info(f"pass.{pid}.{k}") for k in ("north", "south"))
     r.note = (f"Vergleich auf {h:.0f} m ü. M. (Passhöhe ca. 2000 m, mindestens 100 m über dem Modellgelände). "
-              "Luv kühler als Lee ab 1–2 °C (SHV). Zählt nur bei Föhnströmung: Wind auf 3000 m am Pass von der "
+              "Luv kühler als Lee ab 1–2 °C (SHV). Zählt nur bei Föhnströmung: Wind auf Passhöhe + 300 m von der "
               f"Luvseite (Kammnormale ±45°) ab {ctx.th('O7', 'flow_kmh'):.0f} km/h oder Druckdifferenz Luv−Lee ab "
-              f"{dp_min:.0f} hPa (O4). So wird auch seichter Föhn mit schwachem Höhenwind erkannt.")
+              f"{dp_min:.0f} hPa. So wird auch seichter Föhn mit schwachem Höhenwind erkannt.")
     return r
 
 

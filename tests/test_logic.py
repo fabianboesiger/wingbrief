@@ -314,17 +314,108 @@ def test_w2_only_in_storm_season():
     assert gewitter.W2(_ctx(b, "zentralschweiz", kind="region")).entries[0].status == ALARM
 
 
-def test_w8_pressure_rise_only_without_precipitation():
+def test_w8_pressure_rise_counts_also_with_precipitation():
+    """SHV: Druckanstieg = Subsidenz, auch hinter einer Front mit Niederschlag."""
     from wingbrief.checks import gewitter
     b = _bundle(n_ml=1)
     b.steps["sfc"] = list(range(0, 25))
     pm = np.full((25, b.hsurf.size), 101000.0, np.float32)
     pm[-1] = 101500.0  # +5 hPa in 24 h
     b.sfc["PMSL"] = pm
-    cov = np.zeros(25)
-    b.area_cover["reg.zentralschweiz"] = cov
-    ctx = _ctx(b, "zentralschweiz", kind="region")
-    assert gewitter.W8(ctx).entries[-1].status == ALARM
-    cov[-1] = 0.6  # Niederschlag über 60 % der Region: Druckanstieg hinter der Front
-    res = gewitter.W8(ctx)
-    assert res.entries[-1].status == NEUTRAL and "keine Subsidenz" in res.entries[-1].value
+    b.area_cover["reg.zentralschweiz"] = np.full(25, 0.6)
+    assert gewitter.W8(_ctx(b, "zentralschweiz", kind="region")).entries[-1].status == ALARM
+
+
+# ---------------------------------------------- Regeln nach SHV-Wortlaut
+def _f3_bundle(rise_hpa):
+    """Westwind 40 km/h, Druckminimum bei Stunde 12, danach Anstieg um rise_hpa in 12 h."""
+    u, v = _uv_from(270, 40)
+    b = _bundle(u=u, v=v, n_ml=1)
+    b.steps["sfc"] = list(range(0, 37))
+    b.steps["ml"] = [12]
+    n = b.hsurf.size
+    h = np.arange(37, dtype=float)
+    prof = np.where(h <= 12, 1025 - 0.05 * h, 1024.4 + rise_hpa * np.minimum(h - 12, 12) / 12)
+    b.sfc["PMSL"] = np.repeat((prof * 100)[:, None], n, axis=1).astype(np.float32)
+    b.area_cover["west.zentralschweiz"] = np.zeros(37)
+    b.area_cover["reg.zentralschweiz"] = np.zeros(37)
+    return b
+
+
+def test_f3_ignores_diurnal_pressure_wave():
+    from wingbrief.checks import fronten
+    res = fronten.F3(_ctx(_f3_bundle(1.0), "zentralschweiz", kind="region"))
+    assert res.entries[0].status == NEUTRAL  # 1 hPa = Tagesgang
+    res = fronten.F3(_ctx(_f3_bundle(4.0), "zentralschweiz", kind="region"))
+    assert res.entries[0].status == ALARM and "Front: Druck +4.0 hPa" in res.entries[0].value
+
+
+def test_f2_ensemble_needs_approach():
+    from wingbrief.checks import fronten
+    b = _bundle(n_ml=1)
+    b.area_cover["west.zentralschweiz"] = np.zeros(13)
+    b.area_cover["reg.zentralschweiz"] = np.zeros(13)
+    b.steps["ens"] = [0, 6, 12]
+    b.steps["ens_valid"] = [6, 12]
+    m = 10
+    b.ens_cover["west.zentralschweiz"] = np.full((m, 2), 0.6)
+    b.ens_cover["reg.zentralschweiz"] = np.zeros((m, 2))  # Niederschlag im Westen, Region bleibt trocken
+    res = fronten.F2(_ctx(b, "zentralschweiz", kind="region"))
+    assert res.entries[-1].ens[0] == 0.0
+    b.ens_cover["reg.zentralschweiz"][:, 1] = 0.5  # Region wird nass -> zieht her
+    res = fronten.F2(_ctx(b, "zentralschweiz", kind="region"))
+    assert res.entries[-2].ens[0] == 1.0
+
+
+def _w6_bundle(f):
+    b = _with_profile(_bundle(n_ml=1), [f])
+    return gewitter_ctx(b)
+
+
+def gewitter_ctx(b):
+    return _ctx(b, "zentralschweiz", kind="region")
+
+
+def test_w6_too_labile_alone_is_alarm():
+    """SHV: Labilität ≥ 0.8 °C/100 m auf Flughöhe ist ein eigenes Alarmzeichen, ohne stabile Schicht darüber."""
+    from wingbrief.checks import gewitter
+    res = gewitter.W6(_w6_bundle(lambda z: 15 - 0.009 * z))
+    assert res.entries[0].status == ALARM and "zu hohe Labilität" in res.entries[0].value
+
+
+def test_w6_labile_under_stable_layer():
+    """0.75 °C/100 m bis 2500 m, darüber Inversion -> Alarm; ohne Inversion -> kein Alarm."""
+    from wingbrief.checks import gewitter
+    def capped(z):
+        return 15 - 0.0075 * min(z, 2500) + (0.004 * (z - 2500) if 2500 < z <= 2800 else (1.2 if z > 2800 else 0))
+    res = gewitter.W6(_w6_bundle(capped))
+    assert res.entries[0].status == ALARM and "stösst" in res.entries[0].value
+    res = gewitter.W6(_w6_bundle(lambda z: 15 - 0.0075 * z))
+    assert res.entries[0].status == NEUTRAL
+
+
+def _r8_ctx(cover):
+    from wingbrief.checks import regiowind
+    b = _bundle(n_ml=1)
+    day = datetime(2026, 7, 14, 22, tzinfo=timezone.utc)  # 15.7. 00 Uhr Ortszeit
+    b.run, b.today = day, date(2026, 7, 15)
+    b.steps["sfc"] = list(range(0, 24))
+    ts = [day + timedelta(hours=h) for h in range(24)]
+    b.lf = {"ALT": {"tre200h0": (ts, np.full(24, 15.0) + np.linspace(0, 2, 24))}}  # Amplitude 2 K
+    b.area_cover["reg.zentralschweiz"] = np.full(24, cover)
+    ctx = base.Ctx(b, load_units(), engine.load_catalog(), {"wind": {}, "tamp": {"ALT": {"7": [6.0, 8.0, 10.0]}}},
+                   "reusstal", "valley")
+    return regiowind.R8(ctx)
+
+
+def test_r8_only_on_dry_days():
+    assert _r8_ctx(0.0).entries[0].status == ALARM
+    res = _r8_ctx(0.5)
+    assert res.entries[0].status == NEUTRAL and "kein Hinweis auf Kaltluft" in res.entries[0].value
+
+
+def test_o7_shallow_foehn_by_pressure():
+    """Seichter Föhn: Δp 2.5 hPa, Höhenwind schwach aus NW, Luv 3 °C kühler -> Alarm."""
+    u, v = _uv_from(315, 5)
+    b = _bundle(pmsl_south=1012.5, pmsl_north=1010, t_north=2.0, t_south=-1.0, u=u, v=v)
+    assert {e.status for e in foehn.O7(_ctx(b, "reusstal")).entries} == {ALARM}

@@ -36,7 +36,9 @@ def F2(ctx: Ctx) -> Result:
     if ens_w is not None and len(ctx.t_ens):
         frac = []
         for k, t in enumerate(ctx.t_ens):
-            alarm = (ens_w[:, k] >= rate) & ((ens_r[:, k] >= rate) | (ens_w[:, k] >= rate))
+            nxt = min(k + 1, ens_r.shape[1] - 1)
+            approaching = (ens_r[:, k] >= rate) | (ens_r[:, nxt] > ens_r[:, k] + 0.02)
+            alarm = (ens_w[:, k] >= rate) & approaching
             fa = float(np.mean(alarm))
             frac.append(fa * 100)
             r.add(t, ALARM if fa >= 0.3 else NEUTRAL, f"{fa:.0%} der Members mit Niederschlag im Westen", ens=(fa, 1 - fa))
@@ -54,6 +56,7 @@ def F3(ctx: Ctx) -> Result:
     p = ctx.pmsl_hpa(tal)
     west = ctx.b.area_cover[f"west.{ctx.id}"]
     lim = ctx.th("F3", "wind_kmh")
+    trough_lim = ctx.th("F3", "trough_hpa")
     sp_s, dir_s = [], []
     for i, t in enumerate(ctx.t_ml):
         sp, d = ctx.wind_at(pt, i, 3000)
@@ -66,15 +69,23 @@ def F3(ctx: Ctx) -> Result:
         lo, hi = max(0, k - 12), min(len(p), k + 13)
         win = p[lo:hi]
         kmin = lo + int(np.nanargmin(win))
-        trough = 0 < kmin - lo < len(win) - 1 and np.nanmax(p[kmin:hi]) - p[kmin] >= 1.0
+        rise = float(np.nanmax(p[kmin:min(len(p), kmin + 13)]) - p[kmin])  # Anstieg in 12 h nach dem Minimum
+        trough = 0 < kmin - lo < len(win) - 1 and rise >= trough_lim
         westerly = 225 <= d <= 315 and sp >= lim
         st = ALARM if westerly and (trough or west[k] >= 0.2) else NEUTRAL
-        r.add(t, st, f"3000 m: {fmt(sp, 'km/h', 0)} aus {d:.0f}°" + (", Trog" if trough else ""))
+        txt = f"3000 m: {fmt(sp, 'km/h', 0)} aus {d:.0f}°"
+        if trough:
+            txt += f"; Front: Druck +{rise:.1f} hPa in 12 h nach dem Minimum"
+        elif west[k] >= 0.2:
+            txt += f"; Niederschlag im Westen {west[k]:.0%}"
+        r.add(t, st, txt)
     r.line("Wind 3000 m ü. M.", "km/h", ctx.t_ml, sp_s)
     r.line("Windrichtung 3000 m ü. M.", "°", ctx.t_ml, dir_s, axis="dir")
     r.line("Bodendruck (QFF)", "hPa", ctx.t_sfc, p, axis="right")
     r.threshold("Westwind ab", lim, "km/h")
     r.points.append(ctx.point_info(pt))
+    r.note = (f"Trog = Druckminimum innerhalb ±12 h, nach dem der Druck in 12 h um mindestens {trough_lim:.0f} hPa steigt "
+              "(der normale Tagesgang des Luftdrucks macht rund 1 hPa).")
     return r
 
 

@@ -35,7 +35,7 @@ GitHub Actions (stündlich, neuer Lauf alle 6 h)
   nichts aus.
 - **Voraussetzungen**: Ein Alarmzeichen zählt nur, wenn das Phänomen überhaupt vorliegen kann: Föhn-Zeichen (O2, O7)
   nur bei Föhnströmung, Regiowind-Zeichen (R6, R9, R10) nur bei möglichem thermischem Talwind, flache Tiefdrucklage
-  (W2) nur in der Wärmegewitter-Saison, Subsidenz (W8) nur ohne Niederschlag. Sonst «neutral» mit Begründung.
+  (W2) nur in der Wärmegewitter-Saison, geringe Erwärmung (R8) nur an trockenen Tagen. Sonst «neutral» mit Begründung.
 - **Verkettung**: Anzahl Phänomene mit Alarmzeichen.
 - **Anreise und Vor Ort**: als statische Checkliste aus dem Plakat (Seite «Anreise & Vor Ort»); diese Phasen brauchen Messungen und Beobachtungen.
 - **Seite** (`site/`): Start mit Tages-Tabs, Ampelkarte und Legende. Eigene Seiten mit eigener Adresse:
@@ -48,7 +48,7 @@ GitHub Actions (stündlich, neuer Lauf alle 6 h)
 |---|---|---|---|---|
 | F1 | Fronten | Textprognose | selbst prüfen | – |
 | F2 | Fronten | Niederschlagsprognose: organisierter Niederschlag zieht her | ICON TOT_PREC, Ensemble | eigener Vorschlag |
-| F3 | Fronten | Bodenwetterkarte: Fronten, Westwindlage | ICON Wind 3000 m, Druck | eigener Vorschlag |
+| F3 | Fronten | Bodenwetterkarte: Fronten, Westwindlage | ICON Wind 3000 m, Druck (Trog ≥ 2 hPa) | eigener Vorschlag |
 | F4 | Fronten | Konvergenzlinien, Kurzwellentröge | selbst prüfen (geplant) | – |
 | F5 | Fronten | Schauer-/Gewittersymbole | ICON LPI, Niederschlag | – |
 | F6 | Fronten | Kalte Luft zieht heran | ICON T 1500 m | eigener Vorschlag |
@@ -58,9 +58,9 @@ GitHub Actions (stündlich, neuer Lauf alle 6 h)
 | W3 | Gewitter | fleckiges Niederschlagsmuster | ICON TOT_PREC | eigener Vorschlag |
 | W4 | Gewitter | «sehr gute Thermik» | Näherung CAPE | eigener Vorschlag |
 | W5 | Gewitter | Theta-E 850 hPa > 60 °C | ICON T, QV, P | SHV |
-| W6 | Gewitter | Labilität ≥ 0.8 °C/100 m, absinkende Inversion | ICON T-Profil | SHV / eigener Vorschlag |
+| W6 | Gewitter | Labilität ≥ 0.8 °C/100 m; labile Luft an stabiler Schicht; absinkende Inversion (je einzeln) | ICON T-Profil | SHV / eigener Vorschlag |
 | W7 | Gewitter | Prévitemps | selbst prüfen | – |
-| W8 | Gewitter | starke Subsidenz (ohne Niederschlag) | ICON Druck, Niederschlag | eigener Vorschlag |
+| W8 | Gewitter | starke Subsidenz | ICON Druck | eigener Vorschlag |
 | WG | Gewitter | günstig: trocken, Inversion, trockene Luft | ICON | eigener Vorschlag |
 | R1 | Regiowind | Textprognose | selbst prüfen | – |
 | R2 | Regiowind | April–Oktober, nachmittags | Kalender (Rahmenbedingung) | SHV |
@@ -69,7 +69,7 @@ GitHub Actions (stündlich, neuer Lauf alle 6 h)
 | R5 | Regiowind | Oberflächen schneefrei, trocken | ICON SNOWC, Niederschlag | eigener Vorschlag |
 | R6 | Regiowind | Talwind am Vortag stark (April–Okt.) | Lokalprognose + Klimatologie | eigener Vorschlag |
 | R7 | Regiowind | Wind 800 m ü. G. verstärkt Talwind | ICON | eigener Vorschlag |
-| R8 | Regiowind | weniger Erwärmung als erwartet | Lokalprognose + Klimatologie | eigener Vorschlag |
+| R8 | Regiowind | weniger Erwärmung als erwartet (trockener Tag) | Lokalprognose + Klimatologie, ICON Niederschlag | eigener Vorschlag |
 | R9 | Regiowind | verstärkte Talwinde (10 m; April–Okt., tagsüber) | Lokalprognose + Klimatologie | eigener Vorschlag |
 | R10 | Regiowind | Inversion unter Kretenhöhe (April–Okt., Mittag/Nachmittag) | ICON T-Profil | eigener Vorschlag |
 | RG | Regiowind | günstig: Nov.–März, Schnee, nasse Böden | Kalender, ICON | SHV / eigener Vorschlag |
