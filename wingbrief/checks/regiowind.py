@@ -178,6 +178,21 @@ def R7(ctx: Ctx) -> Result:
     return r
 
 
+DRY_COVER = 0.05
+
+
+def _wet_day(ctx: Ctx, day) -> bool | None:
+    """Hat die Region tagsüber (10–18 Uhr) Niederschlag auf ≥ 5 % der Fläche? None = keine Daten."""
+    cov = ctx.b.area_cover.get(f"reg.{ctx.region_id()}")
+    if cov is None:
+        return None
+    vals = [cov[i] for i, t in enumerate(ctx.t_sfc)
+            if t.astimezone(TZ).date() == day and 10 <= t.astimezone(TZ).hour <= 18 and not math.isnan(cov[i])]
+    if not vals:
+        return None
+    return max(vals) >= DRY_COVER
+
+
 def R8(ctx: Ctx) -> Result:
     r = Result("R8")
     abbr = ctx.unit["station"]
@@ -193,10 +208,19 @@ def R8(ctx: Ctx) -> Result:
         if day.month not in SUMMER:
             r.add(t, NEUTRAL, f"Amplitude {amp:.1f} K (Winterhalbjahr)")
             continue
-        r.add(t, ALARM if amp < c[0] else NEUTRAL, f"Amplitude {amp:.1f} K (P25 {c[0]:.1f})")
+        txt = f"Amplitude {amp:.1f} K (P25 {c[0]:.1f})"
+        hit = amp < c[0]
+        if hit:
+            wet = _wet_day(ctx, day)
+            if wet is None or wet:
+                hit = False
+                txt += ", aber Niederschlag: geringe Erwärmung durch Wolken/Regen, kein Hinweis auf Kaltluft" if wet \
+                    else ", Niederschlag unbekannt"
+        r.add(t, ALARM if hit else NEUTRAL, txt)
     ts, vs = ctx.lf(abbr, "tre200h0")
     r.line(f"Lokalprognose Temperatur {abbr}", "°C", ts, vs)
-    r.note = f"Referenzstation {abbr}; Klimatologie der Tagesamplitude im selben Monat."
+    r.note = (f"Referenzstation {abbr}; Klimatologie der Tagesamplitude im selben Monat. Zählt nur an trockenen Tagen: "
+              "Bei Wolken oder Regen ist die Erwärmung auch ohne einfliessende Kaltluft gering.")
     return r
 
 

@@ -123,12 +123,28 @@ def band_inversions(ctx: Ctx, p: dict, min_k: float = 1.0) -> list[dict]:
 SINK_SAME_LAYER_M = 600
 
 
+def labile_under_stable(p: dict, lo: float, hi: float, labile: float) -> tuple[float, float] | None:
+    """Labile 500 m-Schicht (≥ labile °C/100 m) in [lo, hi], direkt darüber (innerhalb 500 m) stabil
+    (Abnahme < 0.3 °C/100 m) oder eine Inversion. Rückgabe: (Rate, Oberkante der labilen Schicht)."""
+    zb = lo
+    while zb + 500 <= hi + 1e-6:
+        rate = vertical.lapse_rate(p["z"], p["T"], zb, zb + 500)
+        if not math.isnan(rate) and rate >= labile:
+            top = zb + 500
+            above = vertical.lapse_rate(p["z"], p["T"], top, top + 500)
+            inv = [x for x in vertical.inversions(p["z"], p["T"], top, top=top + 1000) if x["base"] <= top + 500]
+            if (not math.isnan(above) and above < 0.3) or inv:
+                return rate, top
+        zb += 100
+    return None
+
+
 def W6(ctx: Ctx) -> Result:
     r = Result("W6")
     pts = ctx.region_points()
     labels = {p: p.split(".")[1] for p in pts}
     names = {"tal": "Tal", "voralpen": "Voralpen", "kamm": "Kamm"}
-    lim, sink = ctx.th("W6", "lapse"), ctx.th("W6", "sink_m")
+    lim, sink, labile = ctx.th("W6", "lapse"), ctx.th("W6", "sink_m"), ctx.th("W6", "labile")
     top = ctx.flight_top_m()
     rates, bases = [], []
     inv_hist: dict[str, list] = {p: [] for p in pts}
@@ -139,12 +155,9 @@ def W6(ctx: Ctx) -> Result:
         for pt in pts:
             p = ctx.profile(pt, i)
             lo = max(1500.0, p["zs"] + 300.0)
-            rate, zb = vertical.max_lapse(p["z"], p["T"], lo, min(3000.0, top))
-            stable_above = False
-            if not math.isnan(rate):
-                above = vertical.lapse_rate(p["z"], p["T"], zb + 500, zb + 1500)
-                inv_above = vertical.inversions(p["z"], p["T"], zb + 500, top=zb + 2000)
-                stable_above = (not math.isnan(above) and above < 0.3) or bool(inv_above)
+            hi = min(3000.0, top)
+            rate, zb = vertical.max_lapse(p["z"], p["T"], lo, hi)
+            capped = labile_under_stable(p, lo, hi, labile)
             invs = band_inversions(ctx, p)
             inv_hist[pt].append(invs)
             sinking = None
@@ -154,15 +167,17 @@ def W6(ctx: Ctx) -> Result:
                         drop = a["base"] - b["base"]
                         if sink <= drop <= SINK_SAME_LAYER_M + sink:
                             sinking = (a["base"], b["base"])
-            labile = not math.isnan(rate) and rate >= lim and stable_above
+            too_labile = not math.isnan(rate) and rate >= lim
             head = f"{names[labels[pt]]} (Gelände {p['zs']:.0f} m)"
             if sinking:
                 txt = f"{head}: Inversion sinkt von {sinking[0]:.0f} auf {sinking[1]:.0f} m"
-            elif labile:
-                txt = f"{head}: {rate:.2f} °C/100 m ab {zb:.0f} m unter stabiler Schicht"
+            elif too_labile:
+                txt = f"{head}: zu hohe Labilität, {rate:.2f} °C/100 m ab {zb:.0f} m"
+            elif capped:
+                txt = f"{head}: labile Luft ({capped[0]:.2f} °C/100 m) stösst bei {capped[1]:.0f} m an stabile Schicht"
             else:
                 txt = f"{head}: {fmt(rate, '°C/100 m', 2)}" + (f"; Inversion ab {invs[0]['base']:.0f} m" if invs else "")
-            rank = 2 if (sinking or labile) else (0 if math.isnan(rate) and not invs else 1)
+            rank = 2 if (sinking or too_labile or capped) else (0 if math.isnan(rate) and not invs else 1)
             if best is None or rank > best[0] or (rank == best[0] and not math.isnan(rate) and (math.isnan(best[2]) or rate > best[2])):
                 best = (rank, txt, rate, invs[0]["base"] if invs else float("nan"))
             if not math.isnan(rate):
@@ -190,7 +205,6 @@ def W8(ctx: Ctx) -> Result:
     tal = f"{ctx.id}.tal"
     p = ctx.pmsl_hpa(tal)
     lim = ctx.th("W8", "rise_hpa")
-    cov = ctx.b.area_cover[f"reg.{ctx.id}"]
     rise = []
     for i, t in enumerate(ctx.t_sfc):
         j = ctx.sfc_back(t, 24)
@@ -200,17 +214,10 @@ def W8(ctx: Ctx) -> Result:
             continue
         d = p[i] - p[j]
         rise.append(d)
-        txt = f"{d:+.1f} hPa in 24 h"
-        hit = d >= lim
-        if hit and not (cov[i] < DRY_COVER):
-            hit = False
-            txt += f", aber Niederschlag in der Region ({cov[i]:.0%} der Fläche): Druckanstieg hinter Niederschlag, keine Subsidenz"
-        r.add(t, ALARM if hit else NEUTRAL, txt)
+        r.add(t, ALARM if d >= lim else NEUTRAL, f"{d:+.1f} hPa in 24 h")
     r.line("Druckänderung 24 h", "hPa", ctx.t_sfc, rise)
     r.threshold("Subsidenz ab", lim, "hPa")
     r.points.append(ctx.point_info(tal))
-    r.note = ("Subsidenz = grossräumig absinkende, trockene Luft. Der Druckanstieg zählt nur ohne Niederschlag in der "
-              "Region; hinter einer Front mit Niederschlag steigt der Druck auch ohne Subsidenz (siehe Fronten).")
     return r
 
 
