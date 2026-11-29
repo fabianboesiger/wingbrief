@@ -21,18 +21,27 @@ def _channel(ctx: Ctx, i: int) -> tuple[bool, str]:
     return False, f"{fmt(sp, 'km/h', 0)} aus {d:.0f}°"
 
 
+def _heights(ctx: Ctx) -> tuple[list[int], list[int], float, float]:
+    """SHV-Höhen über Grund, aufgeteilt in relevante (unter der Flughöhen-Grenze) und darüber liegende."""
+    ground, top = ctx.ground_m(), ctx.flight_top_m()
+    used = [h for h in HEIGHTS_AGL if ground + h <= top]
+    above = [h for h in HEIGHTS_AGL if ground + h > top]
+    return used, above, ground, top
+
+
 def U2(ctx: Ctx) -> Result:
     r = Result("U2")
     warn, alarm = ctx.th("U2", "warn_kmh"), ctx.th("U2", "alarm_kmh")
     pts = ctx.region_points()
+    used, above, ground, top = _heights(ctx)
     per_h = {h: [] for h in HEIGHTS_AGL}
     for i, t in enumerate(ctx.t_ml):
         best, where = float("nan"), ""
         for h in HEIGHTS_AGL:
-            sp = np.nanmax([ctx.wind_at(p, i, h, agl=True)[0] for p in pts])
+            sp = ctx.wind_amsl_max(i, ground + h, pts)
             per_h[h].append(sp)
-            if not math.isnan(sp) and (math.isnan(best) or sp > best):
-                best, where = sp, f"{h} m ü. G."
+            if h in used and not math.isnan(sp) and (math.isnan(best) or sp > best):
+                best, where = sp, f"{h} m ü. G. ({ground + h:.0f} m ü. M.)"
         if math.isnan(best):
             r.add(t, KEINE)
             continue
@@ -42,12 +51,15 @@ def U2(ctx: Ctx) -> Result:
             st = ALARM
             where += f"; kanalisiert ({why})"
         r.add(t, st, f"{best:.0f} km/h auf {where}")
-    for h in HEIGHTS_AGL:
+    for h in used:
         r.line(f"Wind {h} m über Grund", "km/h", ctx.t_ml, per_h[h])
+    for h in above:
+        r.line(f"{h} m über Grund (über Flughöhe, zählt nicht)", "km/h", ctx.t_ml, per_h[h], role="klima")
     r.threshold("Achtung", warn, "km/h")
     r.threshold("Alarm", alarm, "km/h")
     r.points.extend(ctx.point_info(p) for p in pts)
-    r.note = "Stärkster Wert der drei Regionspunkte. SHV nennt keine Zahl für «zu stark»."
+    r.note = (f"Grund = Talpunkt der Region ({ground:.0f} m ü. M.). Gezählt werden die SHV-Höhen bis zur Flughöhen-Grenze "
+              f"der Region ({top:.0f} m ü. M.); stärkster Wert der drei Regionspunkte. SHV nennt keine Zahl für «zu stark».")
     return r
 
 
@@ -136,15 +148,16 @@ def U5(ctx: Ctx) -> Result:
 def UG(ctx: Ctx) -> Result:
     r = Result("UG")
     qff, wl = ctx.th("UG", "qff_hpa"), ctx.th("UG", "wind_kmh")
-    tal = f"{ctx.id}.tal"
+    tal = f"{ctx.id}.tal" if ctx.kind == "region" else f"{ctx.region_id()}.tal"
     p = ctx.pmsl_hpa(tal)
     pts = ctx.region_points()
+    used, _, ground, top = _heights(ctx)
     for i, t in enumerate(ctx.t_ml):
         k = ctx.sfc_near(t)
         if k is None:
             r.add(t, KEINE)
             continue
-        winds = [ctx.wind_at(q, i, h, agl=True)[0] for q in pts for h in HEIGHTS_AGL]
+        winds = [ctx.wind_amsl_max(i, ground + h, pts) for h in used]
         winds += [float(np.hypot(ctx.sfc("U_10M", q)[k], ctx.sfc("V_10M", q)[k]) * 3.6) for q in pts]
         mx = float(np.nanmax(winds))
         ok = p[k] >= qff and mx < wl
@@ -152,6 +165,7 @@ def UG(ctx: Ctx) -> Result:
     r.line("Bodendruck (QFF)", "hPa", ctx.t_sfc, p)
     r.threshold("Hochdruck ab", qff, "hPa")
     r.points.append(ctx.point_info(tal))
+    r.note = f"Wind am Boden und auf den SHV-Höhen bis zur Flughöhen-Grenze der Region ({top:.0f} m ü. M.)."
     return r
 
 

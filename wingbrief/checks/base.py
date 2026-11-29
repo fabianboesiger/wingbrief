@@ -156,6 +156,23 @@ class Ctx:
         rid = self.id if self.kind == "region" else self.unit["region"]
         return [f"{rid}.{k}" for k in self.units["regions"][rid]["points"]]
 
+    def region_id(self) -> str:
+        return self.id if self.kind == "region" else self.unit["region"]
+
+    def ground_m(self) -> float:
+        """Start-/Landeniveau der Region (Modellgelände am Talpunkt), Bezug für «über Grund»."""
+        return float(self.b.hsurf[self.b.col(f"{self.region_id()}.tal")])
+
+    def flight_top_m(self) -> float:
+        """Obere Grenze der relevanten Flughöhe der Region (m ü. M.)."""
+        return float(self.units["regions"][self.region_id()].get("flight_top_m", 4500))
+
+    def wind_amsl_max(self, i: int, z: float, points: list[str] | None = None) -> float:
+        """Stärkster Wind auf z m ü. M. an den Regionspunkten (nur wo z über dem Gelände liegt)."""
+        vals = [self.wind_at(p, i, z)[0] for p in (points or self.region_points())]
+        vals = [v for v in vals if not math.isnan(v)]
+        return max(vals) if vals else float("nan")
+
     def valley_points(self) -> list[str]:
         return [f"{self.id}.{i}" for i in range(len(self.unit["axis"]))]
 
