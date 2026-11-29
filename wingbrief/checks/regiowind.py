@@ -11,6 +11,17 @@ from ..extract import TZ, section_of
 from .base import ALARM, GUENSTIG, JA, KEINE, NEIN, NEUTRAL, Ctx, Result, bearing, fmt, in_dir
 
 SUMMER = range(4, 11)
+THERMAL_HOURS = range(10, 19)  # 10–19 Uhr Ortszeit
+
+
+def _thermal(t) -> tuple[bool, str]:
+    """Ist thermischer Talwind möglich (April–Oktober, tagsüber)? Zweiter Wert: Grund, falls nicht."""
+    lt = t.astimezone(TZ)
+    if lt.month not in SUMMER:
+        return False, "Winterhalbjahr"
+    if lt.hour not in THERMAL_HOURS:
+        return False, "nicht tagsüber"
+    return True, ""
 
 
 def _precip_48h(ctx: Ctx, i: int) -> tuple[float, float]:
@@ -108,6 +119,9 @@ def R6(ctx: Ctx) -> Result:
     r = Result("R6")
     abbr = ctx.unit["station"]
     for t in ctx.rep_times():
+        if t.astimezone(TZ).month not in SUMMER:
+            r.add(t, NEUTRAL, "Winterhalbjahr: kein thermischer Talwind")
+            continue
         prev = t.astimezone(TZ).date() - timedelta(days=1)
         rows = [(tt, v) for tt, v in _lf_day(ctx, "fu3010h0", prev) if 12 <= tt.astimezone(TZ).hour <= 18]
         if not rows:
@@ -132,7 +146,8 @@ def R6(ctx: Ctx) -> Result:
     ts, vs = ctx.lf(abbr, "fu3010h0")
     r.line(f"Lokalprognose Mittelwind {abbr}", "km/h", ts, vs)
     r.line("Klima P75", "km/h", ts, [(ctx.clim_wind(abbr, t) or [None] * 5)[3] for t in ts], role="klima")
-    r.note = f"Referenzstation {abbr}. Vortag = Prognose für den Tag davor (für heute: Lauf von gestern)."
+    r.note = (f"Referenzstation {abbr}. Vortag = Prognose für den Tag davor (für heute: Lauf von gestern). "
+              "Nur April–Oktober (thermischer Talwind).")
     return r
 
 
@@ -201,12 +216,18 @@ def R9(ctx: Ctx) -> Result:
             continue
         up = _is_upvalley(ctx, d)
         txt = f"{v:.0f} km/h aus {d:.0f}° (P75 {c[3]:.0f})" + ("" if up else ", nicht talaufwärts")
-        r.add(t, ALARM if up and v >= c[3] and v >= mn else NEUTRAL, txt)
+        hit = up and v >= c[3] and v >= mn
+        thermal, why = _thermal(t)
+        if hit and not thermal:
+            hit = False
+            txt += f", kein thermischer Talwind ({why}; starker Wind → U3)"
+        r.add(t, ALARM if hit else NEUTRAL, txt)
     r.line(f"Lokalprognose Mittelwind {abbr}", "km/h", ts, vs)
     r.line("Klima P75", "km/h", ts, p75, role="klima")
     r.threshold("mindestens", mn, "km/h")
     r.note = (f"Referenzstation {abbr} (statistisch verbesserte Lokalprognose MeteoSchweiz). "
-              f"Talwind = talaufwärts, aus {upvalley_from(ctx):.0f}° ±60°.")
+              f"Talwind = talaufwärts, aus {upvalley_from(ctx):.0f}° ±60°. Zählt nur April–Oktober, 10–19 Uhr "
+              "(thermischer Talwind); starker Wind sonst prüft U3.")
     return r
 
 
@@ -222,11 +243,22 @@ def R10(ctx: Ctx) -> Result:
         inv = [x for x in vertical.inversions(p["z"], p["T"], p["zs"] + 200, top=crest, min_strength=lim)
                if x["base"] < crest]
         bases.append(inv[0]["base"] if inv else float("nan"))
-        r.add(t, ALARM if inv else NEUTRAL,
-              f"Inversion {inv[0]['strength']:.1f} K ab {inv[0]['base']:.0f} m" if inv else "keine Inversion unter Kretenhöhe")
+        if not inv:
+            r.add(t, NEUTRAL, "keine Inversion unter Kretenhöhe")
+            continue
+        txt = f"Inversion {inv[0]['strength']:.1f} K ab {inv[0]['base']:.0f} m"
+        thermal, why = _thermal(t)
+        if thermal and section_of(t) not in ("mittag", "nachmittag"):
+            thermal, why = False, "nicht Mittag/Nachmittag"
+        if not thermal:
+            r.add(t, NEUTRAL, f"{txt}, aber kein thermischer Talwind ({why})")
+            continue
+        r.add(t, ALARM, txt)
     r.line("Inversionsbasis unter Kretenhöhe", "m ü. M.", ctx.t_ml, bases)
     r.threshold("Kretenhöhe", crest, "m ü. M.")
     r.points.append(ctx.point_info(pt))
+    r.note = ("Die Inversion presst den Talwind unter die Kreten (Venturieffekt). Zählt deshalb nur, wenn thermischer "
+              "Talwind möglich ist: April–Oktober, Mittag und Nachmittag. Kaltluftseen im Winter lösen nicht aus.")
     return r
 
 

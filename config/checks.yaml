@@ -140,7 +140,7 @@ checks:
     kind: alarm
     data: A
     shv: "Bodenwetterkarte → Flache Tiefdrucklage"
-    rule: "Bodendruck (QFF) in der Region < 1015 hPa, alle Druckdifferenzen über die Schweiz < 2 hPa und Wind auf 3000 m ü. M. < 25 km/h (schwache Strömung)."
+    rule: "April–September (Wärmegewitter-Saison): Bodendruck (QFF) in der Region < 1015 hPa, alle Druckdifferenzen über die Schweiz < 2 hPa und Wind auf 3000 m ü. M. < 25 km/h (schwache Strömung)."
     thresholds:
       qff_hpa: {value: 1015, source: eigener Vorschlag}
       grad_hpa: {value: 2, source: eigener Vorschlag}
@@ -198,7 +198,7 @@ checks:
     kind: alarm
     data: A
     shv: "Bodendruck → Starke Subsidenz (Druckzunahme)"
-    rule: "Bodendruck (QFF) steigt um ≥ 3 hPa in 24 h."
+    rule: "Bodendruck (QFF) steigt um ≥ 3 hPa in 24 h, ohne Niederschlag in der Region (unter 5 % der Fläche). Druckanstieg hinter einer Front mit Niederschlag zählt nicht als Subsidenz."
     thresholds:
       rise_hpa: {value: 3, source: eigener Vorschlag}
   WG:
@@ -259,7 +259,7 @@ checks:
     kind: alarm
     data: A
     shv: "Talwindstärke am Vortag → Starker Talwind"
-    rule: "Lokalprognose der Referenzstation für den Vortag, 12–18 Uhr: talaufwärts wehender Mittelwind ≥ Klima-P75 (Station, Monat, Stunde) und mindestens 15 km/h («stark»)."
+    rule: "April–Oktober (thermischer Talwind): Lokalprognose der Referenzstation für den Vortag, 12–18 Uhr: talaufwärts wehender Mittelwind ≥ Klima-P75 (Station, Monat, Stunde) und mindestens 15 km/h («stark»)."
     thresholds:
       pct: {value: 75, source: eigener Vorschlag}
       min_kmh: {value: 15, source: eigener Vorschlag}
@@ -287,7 +287,7 @@ checks:
     kind: alarm
     data: A
     shv: "Windprognose 10 m über Grund → Verstärkte Talwinde in langen, grossen Tälern"
-    rule: "Lokalprognose der Referenzstation: talaufwärts wehender Mittelwind (±60° zur Talachse) ≥ Klima-P75 (Station, Monat, Stunde) und mindestens 10 km/h."
+    rule: "April–Oktober, 10–19 Uhr (thermischer Talwind): Lokalprognose der Referenzstation, talaufwärts wehender Mittelwind (±60° zur Talachse) ≥ Klima-P75 (Station, Monat, Stunde) und mindestens 10 km/h. Starker Wind sonst prüft U3."
     thresholds:
       pct: {value: 75, source: eigener Vorschlag}
       min_kmh: {value: 10, source: eigener Vorschlag}
@@ -297,7 +297,7 @@ checks:
     kind: alarm
     data: A
     shv: "Prévitemps → Inversion unter der Kretenhöhe (Venturieffekt)"
-    rule: "Im Modellprofil am Talpunkt liegt eine Inversion (≥ 1 K) mit Basis mindestens 200 m über Grund und unter der Kretenhöhe."
+    rule: "April–Oktober, Mittag und Nachmittag (thermischer Talwind): Im Modellprofil am Talpunkt liegt eine Inversion (≥ 1 K) mit Basis mindestens 200 m über Grund und unter der Kretenhöhe. Kaltluftseen im Winter zählen nicht."
     thresholds:
       inversion_k: {value: 1, source: eigener Vorschlag}
     links: [previtemps]
@@ -384,9 +384,10 @@ checks:
     kind: alarm
     data: A
     shv: "Windprognosen 2000 m ü. M., 800 m über Grund → Föhnkanäle sichtbar"
-    rule: "An einem Talpunkt weht der Wind auf 2000 m ü. M. oder 800 m über Grund talauswärts (vom Pass her, ±45°) mit ≥ 30 km/h."
+    rule: "An einem Talpunkt weht der Wind auf 2000 m ü. M. oder 800 m über Grund talauswärts (vom Pass her, ±45°) mit ≥ 30 km/h, und er kommt zugleich von der Luvseite des Alpenkamms (Kammnormale ±60°) oder die Druckdifferenz Luv−Lee ist ≥ 2 hPa. Sonst ist es Westwind oder Bise im Tal (U2)."
     thresholds:
       wind_kmh: {value: 30, source: eigener Vorschlag}
+      dp_hpa: {value: 2, source: eigener Vorschlag}
   O3:
     phenomenon: foehn
     stage: basis
@@ -431,10 +432,11 @@ checks:
     kind: alarm
     data: A
     shv: "Temperaturprognose auf Passhöhe (ca. 2000 m ü. M.) → Luftmasse luvseitig auf Passhöhe und darüber kühler: ab 1–2 °C. Bei seichtem Föhn kann dieser Bereich über Passhöhe klein sein"
-    rule: "Temperatur auf ca. 2000 m ü. M. (mind. 100 m über Modellgelände) beidseits des Passes: Luv kühler als Lee um ≥ 2 °C (Alarm) bzw. ≥ 1 °C (Achtung)."
+    rule: "Temperatur auf ca. 2000 m ü. M. (mind. 100 m über Modellgelände) beidseits des Passes: Luv kühler als Lee um ≥ 2 °C (Alarm) bzw. ≥ 1 °C (Achtung). Zählt nur bei Föhnströmung: Wind auf 3000 m am Pass von der Luvseite (Kammnormale ±45°) ≥ 10 km/h oder Druckdifferenz Luv−Lee ≥ 3 hPa (O4)."
     thresholds:
       warn_k: {value: 1, source: SHV}
       alarm_k: {value: 2, source: SHV}
+      flow_kmh: {value: 10, source: eigener Vorschlag}
     links: [previtemps]
   OG:
     phenomenon: foehn

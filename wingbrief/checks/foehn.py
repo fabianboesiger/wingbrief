@@ -25,12 +25,37 @@ def _pass(ctx: Ctx) -> tuple[str, dict]:
     return pid, ctx.units["passes"][pid]
 
 
+def _luv_side(ctx: Ctx, d: float, fd: str, width: float) -> bool:
+    """Kommt Wind aus Richtung d von der Luvseite des Alpenkamms (Kammnormale ± width)?"""
+    _, ps = _pass(ctx)
+    normal = ps["normal_from_south"] + (0 if fd == "sued" else 180)
+    return vertical.angle_diff(d, normal) <= width
+
+
+def _foehn_flow(ctx: Ctx, i: int, fd: str, dps: dict, dp_min: float) -> tuple[bool, str]:
+    """Föhnströmung über dem Pass: Wind auf 3000 m von der Luvseite (Kammnormale ±45°) ab flow_kmh,
+    oder Druckdifferenz Luv−Lee ab dp_min. Zweiter Wert: Begründung."""
+    pid, _ = _pass(ctx)
+    lim = ctx.th("O7", "flow_kmh")
+    sp, d = ctx.wind_at(f"pass.{pid}.crest", i, 3000)
+    k = ctx.sfc_near(ctx.t_ml[i])
+    dp = dps[fd][k] if k is not None else float("nan")
+    wind_ok = not math.isnan(sp) and sp >= lim and _luv_side(ctx, d, fd, 45)
+    dp_ok = not math.isnan(dp) and dp >= dp_min
+    wtxt = f"3000 m: {sp:.0f} km/h aus {d:.0f}°" if not math.isnan(sp) else "3000 m: kein Wert"
+    dtxt = "Δp kein Wert" if math.isnan(dp) else f"Δp Luv−Lee {dp:+.1f} hPa"
+    return wind_ok or dp_ok, f"{wtxt}, {dtxt}"
+
+
 def O2(ctx: Ctx) -> Result:
     r = Result("O2")
     lim = ctx.th("O2", "wind_kmh")
+    dp_min = ctx.th("O2", "dp_hpa")
     axis = ctx.unit["axis"]
     downvalley_from = bearing(tuple(axis[0]), tuple(axis[-1]))  # Wind kommt vom Talende her
     pts = ctx.valley_points()
+    dirs = _directions(ctx)
+    dps = {fd: _dp(ctx, fd) for fd in dirs}
     s2000, s800 = [], []
     for i, t in enumerate(ctx.t_ml):
         best = None
@@ -55,13 +80,22 @@ def O2(ctx: Ctx) -> Result:
             continue
         _, sp, d, h, agl, along = best
         lvl = f"{h} m {'über Grund' if agl else 'ü. M.'}"
-        r.add(t, ALARM if along and sp >= lim else NEUTRAL,
-              f"{sp:.0f} km/h aus {d:.0f}° auf {lvl}" + (" (talauswärts)" if along else ""))
+        txt = f"{sp:.0f} km/h aus {d:.0f}° auf {lvl}" + (" (talauswärts)" if along else "")
+        st = NEUTRAL
+        if along and sp >= lim:
+            k = ctx.sfc_near(t)
+            foehn = any(_luv_side(ctx, d, fd, 60) or (k is not None and dps[fd][k] >= dp_min) for fd in dirs)
+            if foehn:
+                st = ALARM
+            else:
+                txt += ", aber kein Föhn: Wind nicht von der Luvseite, kleine Druckdifferenz (Westwind/Bise → U2)"
+        r.add(t, st, txt)
     r.line("Wind 2000 m ü. M. (max. Talpunkte)", "km/h", ctx.t_ml, s2000)
     r.line("Wind 800 m über Grund (max. Talpunkte)", "km/h", ctx.t_ml, s800)
     r.threshold("Alarm ab (talauswärts)", lim, "km/h")
     r.points.extend(ctx.point_info(p) for p in pts)
-    r.note = f"Talauswärts = Wind aus {downvalley_from:.0f}° ±45°."
+    r.note = (f"Talauswärts = Wind aus {downvalley_from:.0f}° ±45°. Zählt nur als Föhn, wenn der Wind zugleich von der "
+              f"Luvseite des Alpenkamms kommt oder die Druckdifferenz Luv−Lee mindestens {dp_min:.0f} hPa beträgt.")
     return r
 
 
@@ -202,8 +236,10 @@ def _pass_temps(ctx: Ctx, i: int) -> tuple[float, float]:
 def O7(ctx: Ctx) -> Result:
     r = Result("O7")
     warn, alarm = ctx.th("O7", "warn_k"), ctx.th("O7", "alarm_k")
+    dp_min = ctx.th("O4", "warn_hpa")
     pid, ps = _pass(ctx)
     dirs = _directions(ctx)
+    dps = {fd: _dp(ctx, fd) for fd in dirs}
     tn_s, ts_s = [], []
     for i, t in enumerate(ctx.t_ml):
         tn, ts = _pass_temps(ctx, i)
@@ -217,7 +253,14 @@ def O7(ctx: Ctx) -> Result:
             cooler = (tn - ts) if fd == "sued" else (ts - tn)  # Luv kühler um …
             st = ALARM if cooler >= alarm else (ACHTUNG if cooler >= warn else NEUTRAL)
             name = "Südföhn" if fd == "sued" else "Nordföhn"
-            cand = (st, f"{name}: Luv {cooler:+.1f} °C kühler (N {tn:.1f}, S {ts:.1f} °C)")
+            comp = f"Luv {cooler:.1f} °C kühler" if cooler >= 0 else f"Luv {-cooler:.1f} °C wärmer"
+            txt = f"{name}: {comp} (N {tn:.1f}, S {ts:.1f} °C)"
+            if st != NEUTRAL:
+                flow, why = _foehn_flow(ctx, i, fd, dps, dp_min)
+                if not flow:
+                    st = NEUTRAL
+                    txt = f"{name}: {comp}, aber keine Föhnströmung ({why})"
+            cand = (st, txt)
             if worst is None or _rank(cand[0]) > _rank(worst[0]):
                 worst = cand
         r.add(t, *worst)
@@ -226,7 +269,9 @@ def O7(ctx: Ctx) -> Result:
     r.line(f"{ps['name']} Süd, {h:.0f} m ü. M.", "°C", ctx.t_ml, ts_s)
     r.points.extend(ctx.point_info(f"pass.{pid}.{k}") for k in ("north", "south"))
     r.note = (f"Vergleich auf {h:.0f} m ü. M. (Passhöhe ca. 2000 m, mindestens 100 m über dem Modellgelände). "
-              "Luv kühler als Lee ab 1–2 °C (SHV). Funktioniert auch bei seichtem Föhn.")
+              "Luv kühler als Lee ab 1–2 °C (SHV). Zählt nur bei Föhnströmung: Wind auf 3000 m am Pass von der "
+              f"Luvseite (Kammnormale ±45°) ab {ctx.th('O7', 'flow_kmh'):.0f} km/h oder Druckdifferenz Luv−Lee ab "
+              f"{dp_min:.0f} hPa (O4). So wird auch seichter Föhn mit schwachem Höhenwind erkannt.")
     return r
 
 
