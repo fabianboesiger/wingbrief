@@ -8,7 +8,7 @@ import numpy as np
 
 from .. import vertical
 from ..extract import TZ, section_of
-from .base import ALARM, GUENSTIG, JA, KEINE, NEIN, NEUTRAL, Ctx, Result, bearing, fmt, in_dir
+from .base import ALARM, GUENSTIG, JA, KEINE, NEIN, NEUTRAL, Ctx, Result, bearing, fmt, hpa1, in_dir
 
 SUMMER = range(4, 11)
 THERMAL_HOURS = range(10, 19)  # 10–19 Uhr Ortszeit
@@ -62,7 +62,7 @@ def R3(ctx: Ctx) -> Result:
 def R4(ctx: Ctx) -> Result:
     r = Result("R4")
     text = ctx.unit.get("pumping")
-    ns = ctx.pmsl_hpa(ctx.station("south")) - ctx.pmsl_hpa(ctx.station("north"))
+    ns = hpa1(ctx.pmsl_hpa(ctx.station("south")) - ctx.pmsl_hpa(ctx.station("north")))
     for i, t in enumerate(ctx.t_sfc):
         if not text:
             r.add(t, NEIN, "keine besonderen Hinweise auf der Karte für dieses Tal")

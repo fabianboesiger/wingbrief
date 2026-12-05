@@ -11,7 +11,7 @@ import numpy as np
 
 from .. import vertical
 from ..extract import TZ, section_of
-from .base import ACHTUNG, ALARM, GUENSTIG, JA, KEINE, NEIN, NEUTRAL, Ctx, Result, bearing, fmt, in_dir
+from .base import ACHTUNG, ALARM, GUENSTIG, JA, KEINE, NEIN, NEUTRAL, Ctx, Result, bearing, fmt, hpa1, in_dir
 
 
 def _directions(ctx: Ctx) -> list[str]:
@@ -136,7 +136,7 @@ def O3(ctx: Ctx) -> Result:
 
 def _dp(ctx: Ctx, fd: str) -> np.ndarray:
     """Druckdifferenz Luv minus Lee in hPa für Südföhn ('sued') bzw. Nordföhn ('nord')."""
-    ns = ctx.pmsl_hpa(ctx.station("south")) - ctx.pmsl_hpa(ctx.station("north"))
+    ns = hpa1(ctx.pmsl_hpa(ctx.station("south")) - ctx.pmsl_hpa(ctx.station("north")))
     return ns if fd == "sued" else -ns
 
 
@@ -161,7 +161,7 @@ def O4(ctx: Ctx) -> Result:
             r.add(t, KEINE)
         else:
             r.add(t, *worst)
-    ns = ctx.pmsl_hpa(ctx.station("south")) - ctx.pmsl_hpa(ctx.station("north"))
+    ns = _dp(ctx, "sued")
     r.line("Lugano − Zürich (QFF)", "hPa", ctx.t_sfc, ns)
     for fd in dirs:
         sign = 1 if fd == "sued" else -1
@@ -175,7 +175,7 @@ def O4(ctx: Ctx) -> Result:
             i = steps.index(h)
             fa_list, fo_list = [], []
             for arr in ctx.b.ens_pmsl.values():
-                ns_m = (arr[i, cs] - arr[i, cn]) / 100
+                ns_m = hpa1((arr[i, cs] - arr[i, cn]) / 100)
                 vals = [ns_m if fd == "sued" else -ns_m for fd in dirs]
                 fa_list.append(max(vals) >= alarm)
                 fo_list.append(max(vals) < warn)

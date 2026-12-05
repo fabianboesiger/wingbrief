@@ -7,7 +7,7 @@ import numpy as np
 
 from .. import vertical
 from ..extract import TZ
-from .base import ALARM, GUENSTIG, KEINE, NEUTRAL, Ctx, Result, fmt
+from .base import ALARM, GUENSTIG, KEINE, NEUTRAL, Ctx, Result, fmt, hpa1
 
 STORM_SEASON = range(4, 10)  # April–September
 DRY_COVER = 0.05  # Regionsfläche mit Niederschlag unter 5 % = trocken (wie WG)
@@ -20,7 +20,7 @@ def W2(ctx: Ctx) -> Result:
     st = {k: ctx.pmsl_hpa(ctx.station(k)) for k in ("west", "east", "south", "north")}
     qff, grad = ctx.th("W2", "qff_hpa"), ctx.th("W2", "grad_hpa")
     allp = np.stack(list(st.values()) + [p])
-    spread = np.nanmax(allp, axis=0) - np.nanmin(allp, axis=0)
+    spread = hpa1(np.nanmax(allp, axis=0) - np.nanmin(allp, axis=0))
     wl = ctx.th("W2", "wind_kmh")
     for i, t in enumerate(ctx.t_ml):
         k = ctx.sfc_near(t)

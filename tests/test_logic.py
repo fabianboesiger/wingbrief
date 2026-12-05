@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 
 from wingbrief import engine, vertical
-from wingbrief.checks import base, foehn, wind
+from wingbrief.checks import base, foehn, fronten, wind
 from wingbrief.checks.base import ACHTUNG, ALARM, GUENSTIG, JA, KEINE, NEIN, NEUTRAL, UNSICHER, Entry
 from wingbrief.extract import ML_LEVELS, Bundle, load_units
 
@@ -419,3 +419,41 @@ def test_o7_shallow_foehn_by_pressure():
     u, v = _uv_from(315, 5)
     b = _bundle(pmsl_south=1012.5, pmsl_north=1010, t_north=2.0, t_south=-1.0, u=u, v=v)
     assert {e.status for e in foehn.O7(_ctx(b, "reusstal")).entries} == {ALARM}
+
+
+def test_o4_compares_rounded_pressure_difference():
+    """Entscheid auf dem angezeigten 0.1-hPa-Wert: 3.96 -> «+4.0 hPa» = Alarm, 3.94 -> «+3.9 hPa» = Achtung."""
+    ctx = _ctx(_bundle(pmsl_south=1013.96, pmsl_north=1010.0), "reusstal")
+    o4 = foehn.O4(ctx)
+    assert {e.status for e in o4.entries} == {ALARM}
+    assert "+4.0 hPa" in o4.entries[0].value
+    ctx = _ctx(_bundle(pmsl_south=1013.94, pmsl_north=1010.0), "reusstal")
+    assert {e.status for e in foehn.O4(ctx).entries} == {ACHTUNG}
+
+
+def _u5_ctx(last_dp):
+    b = _bundle()
+    pm = b.sfc["PMSL"]
+    pm[:, b.pindex["st.KLO"]] = 101000.0
+    pm[:, b.pindex["st.GVE"]] = 101190.0
+    pm[-1, b.pindex["st.GVE"]] = (1010.0 + last_dp) * 100
+    return _ctx(b, "westmittelland", kind="region")
+
+
+def test_u5_compares_rounded_pressure_difference():
+    """SHV «> 2 hPa, zunehmend»: 2.04 wird als «+2.0» angezeigt und zählt nicht, 2.06 («+2.1») schon."""
+    last = wind.U5(_u5_ctx(2.04)).entries[-1]
+    assert last.status == NEUTRAL and "+2.0 hPa" in last.value
+    assert wind.U5(_u5_ctx(2.06)).entries[-1].status == ALARM
+
+
+def test_fg_compares_rounded_pressure_difference():
+    def fg(dp):
+        b = _bundle()
+        b.sfc["PMSL"][:] = 102500.0
+        b.sfc["PMSL"][:, b.pindex["st.LUG"]] = (1025.0 + dp) * 100
+        b.sfc["U_10M"] = np.zeros_like(b.sfc["PMSL"])
+        b.sfc["V_10M"] = np.zeros_like(b.sfc["PMSL"])
+        return {e.status for e in fronten.FG(_ctx(b, "westmittelland", kind="region")).entries}
+    assert fg(1.94) == {GUENSTIG}
+    assert fg(1.96) == {NEUTRAL}
