@@ -5,7 +5,7 @@ import math
 
 import numpy as np
 
-from .base import ACHTUNG, ALARM, GUENSTIG, JA, KEINE, NEIN, NEUTRAL, Ctx, Result, fmt, in_dir
+from .base import ACHTUNG, ALARM, GUENSTIG, JA, KEINE, NEIN, NEUTRAL, Ctx, Result, fmt, hpa1, in_dir
 
 HEIGHTS_AGL = (1500, 2000, 3000, 4000)
 CHANNEL_DIRS = {"bise": (30, 90), "west": (225, 300)}
@@ -112,7 +112,7 @@ def U4(ctx: Ctx) -> Result:
 def U5(ctx: Ctx) -> Result:
     r = Result("U5")
     lim = ctx.th("U5", "dp_hpa")
-    we = ctx.pmsl_hpa(ctx.station("west")) - ctx.pmsl_hpa(ctx.station("east"))
+    we = hpa1(ctx.pmsl_hpa(ctx.station("west")) - ctx.pmsl_hpa(ctx.station("east")))
     for i, t in enumerate(ctx.t_sfc):
         j = ctx.sfc_back(t, 3)
         if j is None or math.isnan(we[i]):
@@ -133,7 +133,7 @@ def U5(ctx: Ctx) -> Result:
             i, j = steps.index(h), steps.index(h - 3)
             alarms = []
             for arr in ctx.b.ens_pmsl.values():
-                d, d0 = (arr[i, cw] - arr[i, ce]) / 100, (arr[j, cw] - arr[j, ce]) / 100
+                d, d0 = hpa1((arr[i, cw] - arr[i, ce]) / 100), hpa1((arr[j, cw] - arr[j, ce]) / 100)
                 alarms.append(abs(d) > lim and abs(d) > abs(d0))
             fa = float(np.mean(alarms))
             frac.append(fa * 100)

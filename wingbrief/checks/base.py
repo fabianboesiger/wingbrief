@@ -47,6 +47,11 @@ class Result:
         self.series.append({"label": label, "unit": unit, "role": "schwelle", "value": value})
 
 
+def hpa1(x):
+    """Druckdifferenz auf 0.1 hPa runden, damit Entscheid und Anzeige übereinstimmen."""
+    return np.round(x, 1)
+
+
 def fmt(v: float, unit: str = "", nd: int = 1) -> str:
     if v is None or (isinstance(v, float) and math.isnan(v)):
         return "–"

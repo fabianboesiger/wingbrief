@@ -6,7 +6,7 @@ from datetime import timedelta
 
 import numpy as np
 
-from .base import ALARM, GUENSTIG, KEINE, NEUTRAL, Ctx, Result, fmt
+from .base import ALARM, GUENSTIG, KEINE, NEUTRAL, Ctx, Result, fmt, hpa1
 
 
 def _rid(ctx: Ctx) -> str:
@@ -133,8 +133,8 @@ def FG(ctx: Ctx) -> Result:
     r = Result("FG")
     tal = f"{ctx.id}.tal"
     p = ctx.pmsl_hpa(tal)
-    we = ctx.pmsl_hpa(ctx.station("west")) - ctx.pmsl_hpa(ctx.station("east"))
-    ns = ctx.pmsl_hpa(ctx.station("south")) - ctx.pmsl_hpa(ctx.station("north"))
+    we = hpa1(ctx.pmsl_hpa(ctx.station("west")) - ctx.pmsl_hpa(ctx.station("east")))
+    ns = hpa1(ctx.pmsl_hpa(ctx.station("south")) - ctx.pmsl_hpa(ctx.station("north")))
     qff, wl = ctx.th("FG", "qff_hpa"), ctx.th("FG", "wind_kmh")
     pts = ctx.region_points()
     for i, t in enumerate(ctx.t_ml):
@@ -159,7 +159,7 @@ def FG(ctx: Ctx) -> Result:
             oks = []
             for m, arr in ctx.b.ens_pmsl.items():
                 a = arr[idx[k]] / 100
-                oks.append(a[ct] >= qff and abs(a[c["west"]] - a[c["east"]]) < 2 and abs(a[c["south"]] - a[c["north"]]) < 2)
+                oks.append(a[ct] >= qff and abs(hpa1(a[c["west"]] - a[c["east"]])) < 2 and abs(hpa1(a[c["south"]] - a[c["north"]])) < 2)
             fo = float(np.mean(oks))
             r.add(t, GUENSTIG if fo >= 0.8 else NEUTRAL, f"{fo:.0%} der Members Hochdrucklage", ens=(0.0, fo))
     r.points.append(ctx.point_info(tal))
