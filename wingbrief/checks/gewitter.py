@@ -221,32 +221,58 @@ def W8(ctx: Ctx) -> Result:
     return r
 
 
+def _rh_at(p: dict, idx: int | None = None, z: float | None = None) -> float:
+    """Relative Feuchte auf Höhe z (m ü. M.) oder an der Modellfläche idx."""
+    if z is not None:
+        tt, qq, pp = (vertical.at_height(p["z"], p[v], z) for v in ("T", "QV", "P"))
+    else:
+        tt, qq, pp = p["T"][idx], p["QV"][idx], p["P"][idx]
+    return vertical.rel_humidity(tt, qq, pp) if not math.isnan(tt) else float("nan")
+
+
 def WG(ctx: Ctx) -> Result:
+    """SHV: trockenes, sonniges Wetter; starke Höheninversionen; sehr trockene Luft am Boden und in mittleren Höhen."""
     r = Result("WG")
-    pt = f"{ctx.id}.voralpen"
-    cov = ctx.b.area_cover[f"reg.{ctx.id}"]
+    pt, tal = f"{ctx.id}.voralpen", f"{ctx.id}.tal"
+    cov = ctx.b.area_cover.get(f"reg.{ctx.id}")
+    clct = ctx.clct(ctx.region_points())
     inv_k, rh_lim = ctx.th("WG", "inversion_k"), ctx.th("WG", "rh")
-    strengths, rhs = [], []
+    rh_g_lim, sun_lim = ctx.th("WG", "rh_ground"), ctx.th("WG", "clct")
+    strengths, rhs, rhgs = [], [], []
     for i, t in enumerate(ctx.t_ml):
         p = ctx.profile(pt, i)
-        inv = band_inversions(ctx, p, min_k=0.5)
-        s = max((x["strength"] for x in inv), default=0.0)
-        tt = vertical.at_height(p["z"], p["T"], 3000)
-        qq = vertical.at_height(p["z"], p["QV"], 3000)
-        pp = vertical.at_height(p["z"], p["P"], 3000)
-        rh = vertical.rel_humidity(tt, qq, pp) if not math.isnan(tt) else float("nan")
+        s = max((x["strength"] for x in band_inversions(ctx, p, min_k=0.5)), default=0.0)
+        rh = _rh_at(p, z=3000)
+        pg = ctx.profile(tal, i)
+        rhg = _rh_at(pg, idx=int(np.argmin(pg["z"])))
         strengths.append(s)
         rhs.append(rh)
+        rhgs.append(rhg)
+        if t.astimezone(TZ).month not in STORM_SEASON:
+            r.add(t, GUENSTIG, "ausserhalb der Wärmegewitter-Saison (April–September)")
+            continue
         k = ctx.sfc_near(t)
-        dry = k is not None and not math.isnan(cov[k]) and cov[k] < DRY_COVER
-        ok = dry and (s >= inv_k or (not math.isnan(rh) and rh < rh_lim))
-        r.add(t, GUENSTIG if ok else NEUTRAL,
-              f"Höheninversion {s:.1f} K, RF 3000 m {fmt(rh, '%', 0)}" + ("" if dry else ", Niederschlag"))
+        if k is None:
+            r.add(t, KEINE)
+            continue
+        wet = cov is not None and not math.isnan(cov[k]) and cov[k] >= DRY_COVER
+        cloudy = not math.isnan(clct[k]) and clct[k] >= sun_lim
+        inv = s >= inv_k
+        dry_air = (not math.isnan(rh) and rh < rh_lim) and (not math.isnan(rhg) and rhg < rh_g_lim)
+        ok = not wet and not cloudy and (inv or dry_air)
+        txt = (f"Bewölkung {fmt(clct[k], '%', 0)}, Höheninversion {s:.1f} K, "
+               f"RF Boden {fmt(rhg, '%', 0)}, RF 3000 m {fmt(rh, '%', 0)}" + (", Niederschlag" if wet else ""))
+        r.add(t, GUENSTIG if ok else NEUTRAL, txt)
     r.line("Stärkste Inversion auf Flughöhe", "K", ctx.t_ml, strengths)
     r.line("Relative Feuchte 3000 m ü. M.", "%", ctx.t_ml, rhs, axis="right")
+    r.line("Relative Feuchte am Boden (Tal)", "%", ctx.t_ml, rhgs, axis="right")
+    r.line("Gesamtbewölkung Region", "%", ctx.t_sfc, clct, axis="right")
     r.threshold("starke Inversion ab", inv_k, "K")
     r.points.append(ctx.point_info(pt))
-    r.note = "Höheninversion = Inversion auf Flughöhe (Talpunkt + 500 m bis Flughöhen-Grenze der Region), nicht ein Kaltluftsee im Tal."
+    r.note = ("Ausserhalb April–September (keine Wärmegewitter) erfüllt. Sonst: trocken (kein Niederschlag in der Region) "
+              "und sonnig (Gesamtbewölkung der Regionspunkte), dazu eine starke Höheninversion oder sehr trockene Luft "
+              "am Boden (unterste Modellfläche im Tal) und in mittleren Höhen (3000 m ü. M.). Höheninversion = Inversion "
+              "auf Flughöhe (Talpunkt + 500 m bis Flughöhen-Grenze der Region), nicht ein Kaltluftsee im Tal.")
     return r
 
 

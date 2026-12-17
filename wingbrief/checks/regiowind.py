@@ -286,17 +286,37 @@ def R10(ctx: Ctx) -> Result:
     return r
 
 
+DULL_HOURS = range(10, 16)  # Sonneneinstrahlung: 10–16 Uhr Ortszeit
+
+
 def RG(ctx: Ctx) -> Result:
+    """SHV: November bis März, wenig Sonneneinstrahlung; schneebedeckte Oberfläche, nasse Böden."""
     r = Result("RG")
-    s_lim, p_lim = ctx.th("RG", "snow"), ctx.th("RG", "precip_mm")
+    s_lim, p_lim, c_lim = ctx.th("RG", "snow"), ctx.th("RG", "precip_mm"), ctx.th("RG", "clct")
+    clct = ctx.clct(ctx.valley_points())
+    by_day: dict = {}
+    for i, t in enumerate(ctx.t_sfc):
+        lt = t.astimezone(TZ)
+        if lt.hour in DULL_HOURS and not math.isnan(clct[i]):
+            by_day.setdefault(lt.date(), []).append(clct[i])
+    day_clct = {d: float(np.mean(v)) for d, v in by_day.items()}
     for i, t in enumerate(ctx.t_sfc):
         lt = t.astimezone(TZ)
         s = _snow(ctx, i)
         p, hours = _precip_48h(ctx, i)
-        winter = lt.month in (11, 12, 1, 2, 3)
-        ok = winter or (not math.isnan(s) and s >= s_lim) or p >= p_lim
-        why = "Nov.–März" if winter else (f"Schnee {s:.0f} %" if s >= s_lim else f"Niederschlag {p:.0f} mm")
-        r.add(t, GUENSTIG if ok else NEUTRAL, why if ok else f"Schnee {fmt(s, '%', 0)}, Niederschlag {p:.1f} mm")
+        c = day_clct.get(lt.date(), float("nan"))
+        reasons = [txt for txt, on in (
+            ("Nov.–März", lt.month in (11, 12, 1, 2, 3)),
+            (f"wenig Sonne (Bewölkung {c:.0f} %)", not math.isnan(c) and c >= c_lim),
+            (f"Schnee {s:.0f} %", not math.isnan(s) and s >= s_lim),
+            (f"Niederschlag {p:.0f} mm", p >= p_lim),
+        ) if on]
+        if reasons:
+            r.add(t, GUENSTIG, ", ".join(reasons))
+        else:
+            r.add(t, NEUTRAL, f"Bewölkung {fmt(c, '%', 0)}, Schnee {fmt(s, '%', 0)}, Niederschlag {p:.1f} mm")
+    r.line("Gesamtbewölkung Talpunkte", "%", ctx.t_sfc, clct)
+    r.note = "Wenig Sonneneinstrahlung = mittlere Gesamtbewölkung der Talpunkte zwischen 10 und 16 Uhr des Tages."
     return r
 
 

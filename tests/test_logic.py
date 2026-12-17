@@ -447,13 +447,59 @@ def test_u5_compares_rounded_pressure_difference():
     assert wind.U5(_u5_ctx(2.06)).entries[-1].status == ALARM
 
 
-def test_fg_compares_rounded_pressure_difference():
-    def fg(dp):
+def _fg_bundle(ns_hpa=0.0, wind=0.0, fall_hpa=0.0, rain=0.0):
+    b = _bundle(u=wind / 3.6)
+    pm = b.sfc["PMSL"]
+    pm[:] = 103400.0
+    pm -= np.linspace(0, fall_hpa * 100, 13)[:, None].astype(np.float32)  # Druckfall über 12 h
+    pm[:, b.pindex["st.LUG"]] = pm[:, b.pindex["st.SMA"]] + ns_hpa * 100
+    b.sfc["U_10M"] = np.full_like(pm, wind / 3.6)
+    b.sfc["V_10M"] = np.zeros_like(pm)
+    b.area_cover["reg.zentralschweiz"] = np.full(13, rain)
+    return b
+
+
+def test_fg_follows_shv_wording():
+    """«ausgeprägte Hochdrucklage, stabile Wetterlage, wenig Wind» – Druckdifferenzen zählen nicht (U5/O4)."""
+    fg = lambda b: {e.status for e in fronten.FG(_ctx(b, "zentralschweiz", kind="region")).entries}
+    assert fg(_fg_bundle(ns_hpa=-4.2)) == {GUENSTIG}
+    assert fg(_fg_bundle(wind=20)) == {NEUTRAL}
+    assert fg(_fg_bundle(fall_hpa=4)) == {NEUTRAL}  # nicht stabil
+    assert fg(_fg_bundle(rain=0.3)) == {NEUTRAL}
+
+
+def _wg_ctx(month, clct, inv=False):
+    b = _bundle()
+    b.run = datetime(2026, month, 15, 9, tzinfo=timezone.utc)
+    b.today = b.run.date()
+    b.area_cover["reg.zentralschweiz"] = np.zeros(13)
+    b.sfc["CLCT"] = np.full_like(b.sfc["PMSL"], clct)
+    if inv:
+        z = b.hfl[:, 0]
+        b.ml["T"][:] += np.where((z > 2200) & (z < 2600), 5.0, 0.0)[None, :, None].astype(np.float32)
+    else:
+        b.ml["QV"][:] = 0.009  # feucht: kein trockenes Profil
+    return gewitter_ctx(b)
+
+
+def test_wg_season_sun_and_inversion():
+    from wingbrief.checks import gewitter
+    st = lambda c: {e.status for e in gewitter.WG(c).entries}
+    assert st(_wg_ctx(12, clct=90)) == {GUENSTIG}  # Winter: keine Wärmegewitter
+    assert st(_wg_ctx(7, clct=80, inv=True)) == {NEUTRAL}  # nicht sonnig
+    assert st(_wg_ctx(7, clct=10, inv=True)) == {GUENSTIG}
+    assert st(_wg_ctx(7, clct=10)) == {NEUTRAL}  # sonnig, aber weder Inversion noch trockene Luft
+
+
+def test_rg_little_sunshine():
+    from wingbrief.checks import regiowind
+    def rg(clct):
         b = _bundle()
-        b.sfc["PMSL"][:] = 102500.0
-        b.sfc["PMSL"][:, b.pindex["st.LUG"]] = (1025.0 + dp) * 100
-        b.sfc["U_10M"] = np.zeros_like(b.sfc["PMSL"])
-        b.sfc["V_10M"] = np.zeros_like(b.sfc["PMSL"])
-        return {e.status for e in fronten.FG(_ctx(b, "westmittelland", kind="region")).entries}
-    assert fg(1.94) == {GUENSTIG}
-    assert fg(1.96) == {NEUTRAL}
+        b.run = datetime(2026, 7, 15, 5, tzinfo=timezone.utc)
+        b.today = b.run.date()
+        b.sfc["TOT_PREC"] = np.zeros_like(b.sfc["PMSL"])
+        b.sfc["SNOWC"] = np.zeros_like(b.sfc["PMSL"])
+        b.sfc["CLCT"] = np.full_like(b.sfc["PMSL"], clct)
+        return {e.status for e in regiowind.RG(_ctx(b, "engelbergertal")).entries}
+    assert rg(90) == {GUENSTIG}
+    assert rg(20) == {NEUTRAL}

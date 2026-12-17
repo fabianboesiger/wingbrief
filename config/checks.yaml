@@ -121,9 +121,10 @@ checks:
     data: A
     ensemble: true
     shv: "Allgemein günstig: «ausgeprägte Hochdrucklage», «stabile Wetterlage», «wenig Wind»"
-    rule: "Bodendruck (QFF) ≥ 1020 hPa, Druckdifferenzen Genf–Kloten und Lugano–Zürich < 2 hPa, Wind 10 m und 2000 m ü. M. < 15 km/h."
+    rule: "Hochdrucklage: Bodendruck (QFF) ≥ 1020 hPa. Stabile Wetterlage: Druck schwankt in 24 h um weniger als 3 hPa und kein Niederschlag in der Region. Wenig Wind: 10 m und 2000 m ü. M. < 15 km/h. Ensemble: nur Hochdrucklage."
     thresholds:
       qff_hpa: {value: 1020, source: eigener Vorschlag}
+      stable_hpa: {value: 3, source: eigener Vorschlag}
       wind_kmh: {value: 15, source: SHV}
 
   # ------------------------------------------------- Wärmegewitter / Schichtung
@@ -209,10 +210,12 @@ checks:
     kind: guenstig
     data: A
     shv: "Allgemein günstig: trockenes, sonniges Wetter; starke Höheninversionen; sehr trockene Luft am Boden und in mittleren Höhen"
-    rule: "Kein Niederschlag in der Region und (Inversion ≥ 2 K auf Flughöhe oder relative Feuchte auf 3000 m ü. M. < 40 %)."
+    rule: "Ausserhalb April–September (keine Wärmegewitter) erfüllt. Sonst: trocken (kein Niederschlag in der Region) und sonnig (Gesamtbewölkung < 30 %), dazu eine starke Höheninversion (≥ 2 K auf Flughöhe) oder sehr trockene Luft am Boden (< 50 %) und auf 3000 m ü. M. (< 40 %)."
     thresholds:
       inversion_k: {value: 2, source: eigener Vorschlag}
       rh: {value: 40, source: eigener Vorschlag}
+      rh_ground: {value: 50, source: eigener Vorschlag}
+      clct: {value: 30, source: eigener Vorschlag}
 
   # --------------------------------------------------------------- Regiowind
   R1:
@@ -309,10 +312,11 @@ checks:
     kind: guenstig
     data: A
     shv: "Allgemein günstig: November bis März, wenig Sonneneinstrahlung; schneebedeckte Oberfläche, nasse Böden"
-    rule: "November–März, oder Schneebedeckung ≥ 50 %, oder Niederschlag der letzten 48 h ≥ 10 mm."
+    rule: "November–März, oder wenig Sonneneinstrahlung (Gesamtbewölkung 10–16 Uhr ≥ 70 %), oder Schneebedeckung ≥ 50 %, oder Niederschlag der letzten 48 h ≥ 10 mm."
     thresholds:
       snow: {value: 50, source: eigener Vorschlag}
       precip_mm: {value: 10, source: eigener Vorschlag}
+      clct: {value: 70, source: eigener Vorschlag}
 
   # ------------------------------------------------------ Überregionaler Wind
   U1:

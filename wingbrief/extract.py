@@ -21,7 +21,7 @@ TZ = ZoneInfo("Europe/Zurich")
 
 ML_LEVELS = (36, 80)          # Hauptflächen ca. 0–6000 m ü. M. über der Schweiz
 ML_VARS = ["U", "V", "T", "QV", "P"]
-SFC_VARS = ["PMSL", "U_10M", "V_10M", "VMAX_10M", "TOT_PREC", "LPI_MAX", "CAPE_ML", "SNOWC"]
+SFC_VARS = ["PMSL", "U_10M", "V_10M", "VMAX_10M", "TOT_PREC", "LPI_MAX", "CAPE_ML", "SNOWC", "CLCT"]
 ENS_VARS = ["PMSL", "TOT_PREC"]
 SECTIONS = [("morgen", "Morgen", 6, 10), ("mittag", "Mittag", 10, 14), ("nachmittag", "Nachmittag", 14, 19)]
 ENS_HOURS = (8, 12, 16)
