@@ -6,7 +6,7 @@ from datetime import timedelta
 
 import numpy as np
 
-from .base import ALARM, GUENSTIG, KEINE, NEUTRAL, Ctx, Result, fmt, hpa1
+from .base import ALARM, GUENSTIG, KEINE, NEUTRAL, Ctx, Result, fmt
 
 
 def _rid(ctx: Ctx) -> str:
@@ -129,40 +129,52 @@ def F6(ctx: Ctx) -> Result:
     return r
 
 
+DRY_COVER = 0.05  # Regionsfläche mit Niederschlag unter 5 % = trocken
+
+
+def _swing(p: np.ndarray, times: list, k: int, hours: float = 12) -> float:
+    """Grösster minus kleinster Druck im Fenster ±hours um den Zeitschritt k."""
+    vals = [p[j] for j, t in enumerate(times)
+            if abs((t - times[k]).total_seconds()) <= hours * 3600 and not math.isnan(p[j])]
+    return max(vals) - min(vals) if len(vals) > 1 else float("nan")
+
+
 def FG(ctx: Ctx) -> Result:
+    """SHV: «ausgeprägte Hochdrucklage», «stabile Wetterlage», «wenig Wind»."""
     r = Result("FG")
     tal = f"{ctx.id}.tal"
     p = ctx.pmsl_hpa(tal)
-    we = hpa1(ctx.pmsl_hpa(ctx.station("west")) - ctx.pmsl_hpa(ctx.station("east")))
-    ns = hpa1(ctx.pmsl_hpa(ctx.station("south")) - ctx.pmsl_hpa(ctx.station("north")))
-    qff, wl = ctx.th("FG", "qff_hpa"), ctx.th("FG", "wind_kmh")
+    qff, wl, stab = ctx.th("FG", "qff_hpa"), ctx.th("FG", "wind_kmh"), ctx.th("FG", "stable_hpa")
+    cov = ctx.b.area_cover.get(f"reg.{ctx.id}")
+    swing = np.array([_swing(p, ctx.t_sfc, k) for k in range(len(ctx.t_sfc))])
     pts = ctx.region_points()
     for i, t in enumerate(ctx.t_ml):
         k = ctx.sfc_near(t)
-        if k is None:
+        if k is None or math.isnan(p[k]):
             r.add(t, KEINE)
             continue
         w10 = max(np.hypot(ctx.sfc("U_10M", q)[k], ctx.sfc("V_10M", q)[k]) * 3.6 for q in pts)
         w2k = np.nanmax([ctx.wind_at(q, i, 2000)[0] for q in pts])
-        ok = p[k] >= qff and abs(we[k]) < 2 and abs(ns[k]) < 2 and w10 < wl and w2k < wl
-        r.add(t, GUENSTIG if ok else NEUTRAL,
-              f"QFF {p[k]:.0f} hPa, ΔP W-O {we[k]:+.1f}, N-S {ns[k]:+.1f}, Wind {w2k:.0f} km/h")
+        wet = cov is not None and not math.isnan(cov[k]) and cov[k] >= DRY_COVER
+        high = p[k] >= qff
+        stable = not math.isnan(swing[k]) and swing[k] < stab and not wet
+        calm = w10 < wl and w2k < wl
+        txt = (f"QFF {p[k]:.0f} hPa, Druckänderung {fmt(swing[k], 'hPa')} in 24 h, "
+               f"Wind {max(w10, w2k):.0f} km/h" + (", Niederschlag" if wet else ""))
+        r.add(t, GUENSTIG if high and stable and calm else NEUTRAL, txt)
     r.line("Bodendruck (QFF)", "hPa", ctx.t_sfc, p)
-    r.line("Genf − Kloten", "hPa", ctx.t_sfc, we, axis="right")
-    r.line("Lugano − Zürich", "hPa", ctx.t_sfc, ns, axis="right")
+    r.line("Druckänderung in 24 h", "hPa", ctx.t_sfc, swing, axis="right")
     r.threshold("Hochdruck ab", qff, "hPa")
     if ctx.b.ens_pmsl:
-        c = {k: ctx.b.col(ctx.station(k)) for k in ("west", "east", "south", "north")}
         ct = ctx.b.col(tal)
         idx = [ctx.b.steps["ens"].index(h) for h in ctx.b.steps["ens_valid"]]
         for k, t in enumerate(ctx.t_ens):
-            oks = []
-            for m, arr in ctx.b.ens_pmsl.items():
-                a = arr[idx[k]] / 100
-                oks.append(a[ct] >= qff and abs(hpa1(a[c["west"]] - a[c["east"]])) < 2 and abs(hpa1(a[c["south"]] - a[c["north"]])) < 2)
-            fo = float(np.mean(oks))
+            fo = float(np.mean([arr[idx[k], ct] / 100 >= qff for arr in ctx.b.ens_pmsl.values()]))
             r.add(t, GUENSTIG if fo >= 0.8 else NEUTRAL, f"{fo:.0%} der Members Hochdrucklage", ens=(0.0, fo))
     r.points.append(ctx.point_info(tal))
+    r.note = ("Hochdrucklage = QFF im Tal der Region; stabile Wetterlage = Druck schwankt in 24 h (±12 h) weniger als "
+              f"{stab:.0f} hPa und kein Niederschlag in der Region; wenig Wind = 10 m und 2000 m ü. M. an den Regionspunkten. "
+              "Ensemble: nur Hochdrucklage.")
     return r
 
 

@@ -78,6 +78,13 @@ class Ctx:
     def sfc(self, var: str, point: str) -> np.ndarray:
         return self.b.sfc[var][:, self.b.col(point)].astype(float)
 
+    def clct(self, points: list[str]) -> np.ndarray:
+        """Gesamtbewölkung in %, Mittel über die Punkte; NaN, wenn das Feld fehlt."""
+        if "CLCT" not in self.b.sfc:
+            return np.full(len(self.t_sfc), np.nan)
+        v = np.nanmean(np.stack([self.sfc("CLCT", p) for p in points]), axis=0)
+        return v * 100 if np.nanmax(v, initial=0) <= 1.0 else v
+
     def pmsl_hpa(self, point: str) -> np.ndarray:
         return self.sfc("PMSL", point) / 100.0
 

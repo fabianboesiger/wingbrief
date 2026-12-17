@@ -52,7 +52,7 @@ GitHub Actions (stündlich, neuer Lauf alle 6 h)
 | F4 | Fronten | Konvergenzlinien, Kurzwellentröge | selbst prüfen (geplant) | – |
 | F5 | Fronten | Schauer-/Gewittersymbole | ICON LPI, Niederschlag | – |
 | F6 | Fronten | Kalte Luft zieht heran | ICON T 1500 m | eigener Vorschlag |
-| FG | Fronten | günstig: Hochdrucklage, stabil, wenig Wind | ICON, Ensemble | SHV (< 15 km/h) |
+| FG | Fronten | günstig: Hochdrucklage, stabil (Druck ± < 3 hPa/24 h, trocken), wenig Wind | ICON, Ensemble | SHV (< 15 km/h) |
 | W1 | Gewitter | Textprognose | selbst prüfen | – |
 | W2 | Gewitter | flache Tiefdrucklage (April–Sept.) | ICON Druck, Wind | eigener Vorschlag |
 | W3 | Gewitter | fleckiges Niederschlagsmuster | ICON TOT_PREC | eigener Vorschlag |
@@ -61,7 +61,7 @@ GitHub Actions (stündlich, neuer Lauf alle 6 h)
 | W6 | Gewitter | Labilität ≥ 0.8 °C/100 m; labile Luft an stabiler Schicht; absinkende Inversion (je einzeln) | ICON T-Profil | SHV / eigener Vorschlag |
 | W7 | Gewitter | Prévitemps | selbst prüfen | – |
 | W8 | Gewitter | starke Subsidenz | ICON Druck | eigener Vorschlag |
-| WG | Gewitter | günstig: trocken, Inversion, trockene Luft | ICON | eigener Vorschlag |
+| WG | Gewitter | günstig: ausserhalb April–Sept.; sonst trocken, sonnig, Inversion oder trockene Luft (Boden und 3000 m) | ICON | eigener Vorschlag |
 | R1 | Regiowind | Textprognose | selbst prüfen | – |
 | R2 | Regiowind | April–Oktober, nachmittags | Kalender (Rahmenbedingung) | SHV |
 | R3 | Regiowind | Topographie | Talmerkmale (Rahmenbedingung) | – |
@@ -72,7 +72,7 @@ GitHub Actions (stündlich, neuer Lauf alle 6 h)
 | R8 | Regiowind | weniger Erwärmung als erwartet (trockener Tag) | Lokalprognose + Klimatologie, ICON Niederschlag | eigener Vorschlag |
 | R9 | Regiowind | verstärkte Talwinde (10 m; April–Okt., tagsüber) | Lokalprognose + Klimatologie | eigener Vorschlag |
 | R10 | Regiowind | Inversion unter Kretenhöhe (April–Okt., Mittag/Nachmittag) | ICON T-Profil | eigener Vorschlag |
-| RG | Regiowind | günstig: Nov.–März, Schnee, nasse Böden | Kalender, ICON | SHV / eigener Vorschlag |
+| RG | Regiowind | günstig: Nov.–März, wenig Sonne, Schnee, nasse Böden | Kalender, ICON | SHV / eigener Vorschlag |
 | U1 | Wind | Textprognose | selbst prüfen | – |
 | U2 | Wind | Wind 4000/3000/2000/1500 m ü. G. zu stark | ICON | eigener Vorschlag |
 | U3 | Wind | Lokalprognose bodennah zu stark | Lokalprognose | eigener Vorschlag |
