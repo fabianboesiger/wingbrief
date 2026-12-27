@@ -122,7 +122,8 @@ Die Klimatologie wird mit `python -m wingbrief.main climatology` neu berechnet.
 3. Workflow «Prognose» einmal manuell starten. Er legt den Branch `data` an (Archiv je Lauf, `state.json`,
    letzte Ausgabe) und veröffentlicht die Seite.
 
-Der Workflow läuft stündlich um :17 und rechnet nur, wenn ein neuer ICON-CH2-Lauf vollständig publiziert ist
+**Der Zeitplan ist derzeit deaktiviert** (in `forecast.yml` auskommentiert); neue Prognosen nur per manuellem Start.
+Bei aktivem Zeitplan gilt: Der Workflow läuft stündlich um :17 und rechnet nur, wenn ein neuer ICON-CH2-Lauf vollständig publiziert ist
 (ca. 2.5 h nach Laufstart). Jeder neue Lauf erzeugt einen Commit im Branch `data`; das hält den geplanten Workflow
 aktiv. Die Seite warnt, wenn die Daten älter als 6 h sind.
 
