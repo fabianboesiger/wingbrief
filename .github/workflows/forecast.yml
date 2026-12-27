@@ -1,8 +1,9 @@
 name: Prognose
 
 on:
-  schedule:
-    - cron: "17 * * * *"      # stündlich prüfen; neuer ICON-CH2-Lauf alle 6 h
+  # Zeitplan deaktiviert; zum Reaktivieren die zwei Zeilen einkommentieren.
+  # schedule:
+  #   - cron: "17 * * * *"      # stündlich prüfen; neuer ICON-CH2-Lauf alle 6 h
   push:
     branches: [main]
     paths: ["site/**", "wingbrief/**", "config/**", ".github/workflows/forecast.yml"]
